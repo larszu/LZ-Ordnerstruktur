@@ -40,6 +40,8 @@
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
     "dist:all": "electron-builder --mac --win",
+    "vorlage:export": "node scripts/vorlage-export.mjs",
+    "vorlage:check": "node scripts/vorlage-export.mjs --check",
     "smoke": "xvfb-run -a --server-args=\"-screen 0 1400x1000x24\" electron --no-sandbox scripts/smoke.js",
     "smoke:mac": "electron scripts/smoke.js",
     "logo": "node scripts/logo.js",
