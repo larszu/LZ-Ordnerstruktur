@@ -48,7 +48,7 @@
     "exiftool": "npm install --force --no-save exiftool-vendored.pl exiftool-vendored.exe"
   },
   "devDependencies": {
-    "electron": "^43.3.0",
+    "electron": "^43.8.1",
     "electron-builder": "^26.15.3"
   },
   "build": {
