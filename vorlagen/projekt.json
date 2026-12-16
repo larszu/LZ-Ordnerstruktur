@@ -1,0 +1,25 @@
+{
+  "vorlage": "projekt",
+  "name": "Projekt (Foto oder Film)",
+  "wurzelMuster": "{projektnummer}_{name}_{jahr}",
+  "ordner": [
+    "01_Foto",
+    "01_Foto/01_Original",
+    "01_Foto/02_Auswahl",
+    "01_Foto/03_Bearbeitet",
+    "01_Foto/04_Export",
+    "02_Video",
+    "02_Video/01_Rohvideos",
+    "02_Video/02_Ton",
+    "02_Video/03_Schnittprojekt",
+    "02_Video/04_Export",
+    "03_Grafik",
+    "03_Grafik/01_Vorlagen",
+    "03_Grafik/02_Export",
+    "04_Unterlagen",
+    "04_Unterlagen/01_Vertraege",
+    "04_Unterlagen/02_Freigaben",
+    "04_Unterlagen/03_Rechnungen",
+    "05_Allgemein"
+  ]
+}
