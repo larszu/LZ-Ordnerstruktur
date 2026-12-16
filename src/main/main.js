@@ -25,6 +25,7 @@ const presetStore = require('../core/presetStore');
 const { SOLA_TAGE, MIN_TAGE, MAX_TAGE } = require('../core/dates');
 const { toJson, parseConfig, CONFIG_VERSION } = require('../core/config');
 const { STANDARD_GRUPPEN } = require('../core/sachgruppen');
+const nummern = require('../core/projektnummer');
 
 const IST_MAC = process.platform === 'darwin';
 
@@ -208,15 +209,76 @@ ipcMain.handle('dialog:ordnerWaehlen', async (_e, titel) => {
   return ergebnis.canceled ? '' : ergebnis.filePaths[0];
 });
 
-ipcMain.handle('plan:vorschau', (_e, { config, vorlageId }) => {
+// --- Projektnummer -----------------------------------------------------------
+
+const nutztNummer = (vorlage) => /\{projektnummer\}/.test(vorlage.wurzel || '');
+
+/** Serveradresse, Token (nie geloggt) und Schalter für die zentrale Projektnummer. */
+async function nummernZugang() {
+  const e = einstellungen.lade(userDir()).projektnummer;
+  return { aktiv: e.aktiv !== false, adresse: nummern.serverAdresse(e.server), token: await nummern.holeToken() };
+}
+
+/** Eine Nummer, die für diesen Namen im Zielordner schon vergeben wurde (Wiederholung ohne neue Nummer). */
+function vorhandeneNummer(zielPfad, name) {
+  try {
+    for (const eintrag of fs.readdirSync(zielPfad, { withFileTypes: true })) {
+      if (!eintrag.isDirectory()) continue;
+      const m = nummern.leseMarker(path.join(zielPfad, eintrag.name));
+      if (m && m.nummer && m.name === name) return m.nummer;
+    }
+  } catch (_) {
+    // Zielordner nicht lesbar: dann gibt es nichts zu übernehmen.
+  }
+  return '';
+}
+
+ipcMain.handle('plan:vorschau', async (_e, { config, vorlageId, nummer }) => {
   const vorlage = holeVorlage(vorlageId);
-  const plan = planFuerVorlage(vorlage, config);
-  return { ...plan, vorlageId: vorlage.id };
+  const zugang = nutztNummer(vorlage) ? await nummernZugang() : null;
+  const plan = planFuerVorlage(vorlage, config, zugang && zugang.aktiv ? nummer || 'PJJJJ-NNN' : '');
+  return { ...plan, vorlageId: vorlage.id, nummerAktiv: Boolean(zugang && zugang.aktiv) };
 });
 
-ipcMain.handle('struktur:erstellen', (_e, { zielPfad, config, vorlageId }) =>
-  createStructure(zielPfad, config, holeVorlage(vorlageId)),
-);
+ipcMain.handle('projekt:liste', async () => {
+  const zugang = await nummernZugang();
+  return nummern.listeProjekte(zugang);
+});
+
+ipcMain.handle('projekt:nachtragen', async (_e, pfad) => {
+  const zugang = await nummernZugang();
+  return nummern.nachtragen(pfad, zugang);
+});
+
+ipcMain.handle('struktur:erstellen', async (_e, { zielPfad, config, vorlageId, nummer }) => {
+  const vorlage = holeVorlage(vorlageId);
+  const aktiv = nutztNummer(vorlage);
+  const zugang = aktiv ? await nummernZugang() : null;
+  const name = String((config && config.name) || '').trim();
+  // status: neu | uebernommen | vorhanden | offline | aus
+  let info = { status: 'aus', nummer: '' };
+  if (aktiv && zugang.aktiv) {
+    const gewaehlt = /^[PS]\d{4}-\d{3,}$/.test(String(nummer || '')) ? nummer : '';
+    const bekannt = gewaehlt ? '' : vorhandeneNummer(zielPfad, name);
+    if (gewaehlt) info = { status: 'uebernommen', nummer: gewaehlt };
+    else if (bekannt) info = { status: 'vorhanden', nummer: bekannt };
+    else {
+      const r = await nummern.neueNummer({ name }, zugang);
+      info = r.ok ? { status: 'neu', nummer: r.nummer } : { status: 'offline', nummer: '', grund: r.grund };
+    }
+  }
+  const ergebnis = createStructure(zielPfad, config, vorlage, info.nummer);
+  if (aktiv && zugang.aktiv && ergebnis.wurzel && fs.existsSync(ergebnis.wurzel)) {
+    try {
+      if (!nummern.leseMarker(ergebnis.wurzel)) {
+        nummern.schreibeMarker(ergebnis.wurzel, nummern.baueMarker({ nummer: info.nummer, name }));
+      }
+    } catch (err) {
+      ergebnis.warnungen.push(`Projektmarker nicht geschrieben: ${err.message}`);
+    }
+  }
+  return { ...ergebnis, projektnummer: info };
+});
 
 ipcMain.handle('struktur:oeffnen', (_e, pfad) => {
   if (pfad && fs.existsSync(pfad)) shell.openPath(pfad);

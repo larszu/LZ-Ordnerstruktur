@@ -290,6 +290,7 @@ async function waehleVorlage(id, { stillSpeichern = false } = {}) {
 
   $('feldJahr').hidden = !vorlage.jahrNutzen;
   $('feldName').hidden = !vorlage.nameNutzen;
+  await ladeNummernListe(vorlage);
   $('projektName').value = zustand.config.name || '';
   $('jahr').value = zustand.config.jahr || '';
 
@@ -436,6 +437,8 @@ function verdrahteStruktur() {
   $('btnVorschau').addEventListener('click', () => aktualisiereStruktur());
   $('btnErstellen').addEventListener('click', erstellen);
   $('btnSpeichern').addEventListener('click', speichernAlsDatei);
+  $('btnNachtragen').addEventListener('click', nummerNachtragen);
+  $('nummerWahl').addEventListener('change', () => aktualisiereStruktur({ ohneFelder: true }));
   $('btnLaden').addEventListener('click', ladenAusDatei);
   $('btnImportFenster').addEventListener('click', importFensterOeffnen);
 }
@@ -485,7 +488,7 @@ async function aktualisiereStruktur(optionen = {}) {
     $('projektName').value = zustand.config.name || '';
   }
 
-  const plan = await lz.vorschau(zustand.config, zustand.vorlage.id);
+  const plan = await lz.vorschau(zustand.config, zustand.vorlage.id, $('nummerWahl').value);
   zustand.letzterPlan = plan;
 
   const bereit = Boolean(zustand.pfad) && plan.ordner.length > 1;
@@ -517,11 +520,33 @@ function baumText(ordner) {
     .join('\n');
 }
 
+/** Zeigt die Nummernauswahl nur bei Vorlagen mit `{projektnummer}` und füllt sie aus der Projektliste. */
+async function ladeNummernListe(vorlage) {
+  const wahl = $('nummerWahl');
+  const nutzt = /\{projektnummer\}/.test(vorlage.wurzel || '');
+  $('feldNummer').hidden = !nutzt;
+  wahl.textContent = '';
+  wahl.appendChild(new Option('Neue Nummer holen', ''));
+  if (!nutzt) return;
+  const r = await lz.projektListe();
+  for (const p of r.projekte || []) wahl.appendChild(new Option(`${p.nummer} · ${p.name}`, p.nummer));
+}
+
+/** Holt für einen Ordner ohne Nummer die zentrale Nummer und benennt ihn um. */
+async function nummerNachtragen(pfad) {
+  const ordner = typeof pfad === 'string' ? pfad : await lz.ordnerWaehlen('Projektordner ohne Nummer wählen');
+  if (!ordner) return;
+  const r = await lz.projektNachtragen(ordner);
+  zeigeMeldungen('meldungen', [r.ok
+    ? { art: 'erfolg', text: `Nummer ${r.nummer} eingetragen. Ordner: ${r.pfad}`, knopf: { text: 'Im Finder/Explorer zeigen', aktion: () => lz.ordnerOeffnen(r.pfad) } }
+    : { art: 'warnung', text: `Nummer nicht nachgetragen: ${r.grund}` }]);
+}
+
 async function erstellen() {
   $('btnErstellen').disabled = true;
   let ergebnis;
   try {
-    ergebnis = await lz.strukturErstellen(zustand.pfad, zustand.config, zustand.vorlage.id);
+    ergebnis = await lz.strukturErstellen(zustand.pfad, zustand.config, zustand.vorlage.id, $('nummerWahl').value);
   } catch (err) {
     await aktualisiereStruktur();
     zeigeMeldungen('meldungen', [{ art: 'fehler', text: `Anlegen fehlgeschlagen: ${err.message}` }]);
@@ -544,6 +569,16 @@ async function erstellen() {
         + (ergebnis.vorhanden ? `, ${zahl(ergebnis.vorhanden)} waren schon vorhanden` : '')
         + `. Hauptordner: ${ergebnis.wurzel}`,
       knopf: { text: 'Im Finder/Explorer zeigen', aktion: () => lz.ordnerOeffnen(ergebnis.wurzel) },
+    });
+  }
+  const pn = ergebnis.projektnummer || {};
+  if (pn.status === 'neu' || pn.status === 'uebernommen' || pn.status === 'vorhanden') {
+    meldungen.push({ art: 'erfolg', text: `Projektnummer ${pn.nummer}` });
+  } else if (pn.status === 'offline') {
+    meldungen.push({
+      art: 'warnung',
+      text: `Ohne Projektnummer angelegt (${pn.grund}). Der Ordner ist markiert und lässt sich später nummerieren.`,
+      knopf: { text: 'Nummer nachtragen', aktion: () => nummerNachtragen(ergebnis.wurzel) },
     });
   }
   zeigeMeldungen('meldungen', meldungen);

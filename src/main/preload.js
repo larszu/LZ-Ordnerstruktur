@@ -13,9 +13,11 @@ const brücke = {
   appInfo: () => ipcRenderer.invoke('app:info'),
 
   // Ordnerstruktur
-  vorschau: (config, vorlageId) => ipcRenderer.invoke('plan:vorschau', { config, vorlageId }),
-  strukturErstellen: (zielPfad, config, vorlageId) =>
-    ipcRenderer.invoke('struktur:erstellen', { zielPfad, config, vorlageId }),
+  vorschau: (config, vorlageId, nummer) => ipcRenderer.invoke('plan:vorschau', { config, vorlageId, nummer }),
+  strukturErstellen: (zielPfad, config, vorlageId, nummer) =>
+    ipcRenderer.invoke('struktur:erstellen', { zielPfad, config, vorlageId, nummer }),
+  projektListe: () => ipcRenderer.invoke('projekt:liste'),
+  projektNachtragen: (pfad) => ipcRenderer.invoke('projekt:nachtragen', pfad),
 
   // Vorlagen
   vorlagenListe: () => ipcRenderer.invoke('vorlagen:liste'),

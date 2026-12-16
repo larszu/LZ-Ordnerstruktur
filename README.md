@@ -204,6 +204,17 @@ Vorlagen liegen als JSON im Benutzerdatenordner und überstehen ein Update. Eine
 eigene Vorlage mit der Id einer mitgelieferten (z. B. `sola`) tritt an deren
 Stelle — nach dem Löschen gilt wieder die mitgelieferte.
 
+### Zentrale Projektnummer
+
+Vorlagen, deren Hauptordner-Muster `{projektnummer}` enthält (Standard bei „Projekt“ und „Reise“: `{projektnummer}_{name}_{jahr}`), holen beim Anlegen eine Nummer vom Nummernserver (`POST /projektnummer`, Nummern wie `P2026-001`). Die Nummer steht als Präfix vor dem Hauptordner, und in der Wurzel liegt `.lzm-projekt.json` mit `nummer`, `name`, `kunde`, `angelegt` und `quelle`. Die App erfindet nie selbst eine Nummer.
+
+![Projektnummer](docs/screenshots/16-projektnummer.png)
+
+- **Einrichtung:** Serveradresse unter `projektnummer.server` in `einstellungen.json` oder per Umgebungsvariable `LZM_NUMMERN_URL`. Das Token liegt unter macOS im Schlüsselbund (Dienst `lzm-nummern-token`, Konto `lzm`), unter Windows und Linux in `LZM_NUMMERN_TOKEN`. Es wird weder geloggt noch gespeichert.
+- **Abschalten:** `projektnummer.aktiv: false` in den Einstellungen, oder `{projektnummer}` aus dem Muster der Vorlage streichen.
+- **Server nicht erreichbar oder Token fehlt:** Der Ordner entsteht ohne Nummer, der Marker trägt `"nummer": null` und `"nachtragen": true`. „Nummer nachtragen“ (Knopf in der Meldung oder unten auf der Seite „Ordnerstruktur“) holt die Nummer später, stellt sie dem Ordnernamen voran und aktualisiert den Marker.
+- **Vorhandene Nummer übernehmen:** Im Feld „Projektnummer“ lässt sich ein bestehendes Projekt aus `GET /projekte` wählen. So tragen mehrere Ordner zu einem Projekt dieselbe Nummer. Wird derselbe Name im selben Zielordner erneut angelegt, bleibt die Nummer ebenfalls.
+
 ### Die Sola-Struktur
 
 ```

@@ -121,10 +121,13 @@ test('das private Projekt baut Jahr und Namen in den Hauptordner', () => {
   const v = eingebauteVorlage('projekt');
   const c = config(v, 'projekt', { bereiche: ['foto'], wurzel: { jahr: '2026', name: 'Hochzeit Meier' } });
   const { ordner, wurzel } = baueOrdner(v, c, { jahr: '2026' });
-  assert.equal(wurzel, '2026_Hochzeit Meier');
-  assert.ok(ordner.includes('2026_Hochzeit Meier/01_Foto'));
-  assert.ok(ordner.includes('2026_Hochzeit Meier/01_Foto/01_Original'));
-  assert.ok(ordner.includes('2026_Hochzeit Meier/01_Foto/04_Export'));
+  assert.equal(wurzel, 'Hochzeit Meier_2026');
+  assert.ok(ordner.includes('Hochzeit Meier_2026/01_Foto'));
+  assert.ok(ordner.includes('Hochzeit Meier_2026/01_Foto/01_Original'));
+  assert.ok(ordner.includes('Hochzeit Meier_2026/01_Foto/04_Export'));
+
+  const mitNummer = baueOrdner(v, c, { jahr: '2026', projektnummer: 'P2026-007' });
+  assert.equal(mitNummer.wurzel, 'P2026-007_Hochzeit Meier_2026');
 });
 
 test('ein Projekt ohne eigenen Ordner legt die Bereiche direkt in die Wurzel', () => {
@@ -154,12 +157,12 @@ test('die Reisevorlage legt je Tag einen Ordner mit Personenordnern an', () => {
     wurzel: { jahr: '2026', name: 'Norwegen' },
   });
   const { ordner } = baueOrdner(v, c, { jahr: '2026' });
-  assert.ok(ordner.includes('2026_Norwegen/Tage/Tag_01_04-07-2026'));
-  assert.ok(ordner.includes('2026_Norwegen/Tage/Tag_03_06-07-2026'));
-  assert.ok(!ordner.includes('2026_Norwegen/Tage/Tag_04_07-07-2026'));
+  assert.ok(ordner.includes('Norwegen_2026/Tage/Tag_01_04-07-2026'));
+  assert.ok(ordner.includes('Norwegen_2026/Tage/Tag_03_06-07-2026'));
+  assert.ok(!ordner.includes('Norwegen_2026/Tage/Tag_04_07-07-2026'));
   // Die Personen liegen in „Fotos" und zählen dort ab 01.
-  assert.ok(ordner.includes('2026_Norwegen/Tage/Tag_01_04-07-2026/Fotos/01_Lars'));
-  assert.ok(ordner.includes('2026_Norwegen/Tage/Tag_01_04-07-2026/Fotos/02_Maja'));
+  assert.ok(ordner.includes('Norwegen_2026/Tage/Tag_01_04-07-2026/Fotos/01_Lars'));
+  assert.ok(ordner.includes('Norwegen_2026/Tage/Tag_01_04-07-2026/Fotos/02_Maja'));
 });
 
 test('ohne Namen oder Jahr sagt die Vorlage, was fehlt', () => {
@@ -211,7 +214,7 @@ test('Importziele entstehen nur für Bereiche mit Tagen und Namensliste', () => 
 
   const ok = importZiele(v, c, { projektKey: 'reise', bereich: 'tage', person: 'Lars', jahr: '2026' });
   assert.deepEqual(Object.keys(ok.ziele), ['04-07-2026', '05-07-2026']);
-  assert.equal(ok.ziele['04-07-2026'], '2026_Norwegen/Tage/Tag_01_04-07-2026/Fotos/01_Lars');
+  assert.equal(ok.ziele['04-07-2026'], 'Norwegen_2026/Tage/Tag_01_04-07-2026/Fotos/01_Lars');
 
   const nein = importZiele(v, c, { projektKey: 'reise', bereich: 'auswahl', person: 'Lars', jahr: '2026' });
   assert.equal(Object.keys(nein.ziele).length, 0);

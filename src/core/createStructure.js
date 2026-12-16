@@ -13,11 +13,12 @@ const { VORLAGE_SOLA } = require('./vorlagen');
  * @param {string} zielPfad Basisordner, den die Nutzerin / der Nutzer gewählt hat
  * @param {object} config
  * @param {object} [vorlage] Vorlage, nach der gebaut wird (Standard: Sola)
+ * @param {string} [projektnummer] Wert für `{projektnummer}` im Hauptordner-Muster
  * @returns {{erstellt: number, vorhanden: number, jahr: string, wurzel: string,
  *            warnungen: string[], fehler: Array<{pfad: string, grund: string}>}}
  */
-function createStructure(zielPfad, config, vorlage = VORLAGE_SOLA) {
-  const { ordner, jahr, warnungen } = planFuerVorlage(vorlage, config);
+function createStructure(zielPfad, config, vorlage = VORLAGE_SOLA, projektnummer = '') {
+  const { ordner, jahr, warnungen } = planFuerVorlage(vorlage, config, projektnummer);
   const fehler = [];
   let erstellt = 0;
   let vorhanden = 0;
