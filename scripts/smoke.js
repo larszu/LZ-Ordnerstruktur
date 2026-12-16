@@ -16,6 +16,7 @@
 
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 
@@ -175,7 +176,30 @@ const aufgabeLaufen = (aufgabe, knopf) => `(async () => {
   };
 })()`;
 
+/** Nachgebauter Nummernserver; der Testlauf spricht nie mit der echten Q920. */
+const NUMMERN = { zaehler: 1, aufrufe: 0 };
+const nummernServer = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => {
+    NUMMERN.aufrufe += 1;
+    res.setHeader('Content-Type', 'application/json');
+    if (req.headers.authorization !== 'Bearer smoke-token') return res.writeHead(401).end('{}');
+    if (req.method === 'POST' && req.url === '/projektnummer') {
+      const nummer = `P2026-${String(NUMMERN.zaehler++).padStart(3, '0')}`;
+      return res.writeHead(201).end(JSON.stringify({ nummer, name: JSON.parse(body).name }));
+    }
+    if (req.method === 'GET' && req.url === '/projekte') {
+      return res.writeHead(200).end(JSON.stringify([{ nummer: 'P2026-900', name: 'Bestehendes Projekt', kunde: null }]));
+    }
+    return res.writeHead(404).end('{}');
+  });
+});
+
 app.whenReady().then(async () => {
+  await new Promise((r) => nummernServer.listen(0, '127.0.0.1', r));
+  process.env.LZM_NUMMERN_TOKEN = 'smoke-token';
+  process.env.LZM_NUMMERN_URL = `http://127.0.0.1:${nummernServer.address().port}`;
   const ziel = path.join(arbeitsordner, 'ziel');
   try {
     await warten(2500);
@@ -337,16 +361,43 @@ app.whenReady().then(async () => {
       await new Promise((r) => setTimeout(r, 1200));
       return { wurzel: zustand.letzterPlan.wurzel, jahrSichtbar: !document.getElementById('feldJahr').hidden, nameSichtbar: !document.getElementById('feldName').hidden };
     })()`);
-    pruefe(privat.wurzel === '2026_Hochzeit Meier', 'die private Vorlage baut den Hauptordner aus Jahr und Namen', privat.wurzel);
+    pruefe(privat.wurzel === 'PJJJJ-NNN_Hochzeit Meier_2026', 'die Vorschau zeigt Nummer, Namen und Jahr im Hauptordner', privat.wurzel);
     pruefe(privat.nameSichtbar, 'das Namensfeld erscheint nur, wenn die Vorlage es braucht');
     pruefe(
-      fs.existsSync(path.join(privatZiel, '2026_Hochzeit Meier', '01_Foto', '01_Original')),
+      fs.existsSync(path.join(privatZiel, 'P2026-001_Hochzeit Meier_2026', '01_Foto', '01_Original')),
       'die Bereiche der privaten Vorlage liegen auf der Platte',
     );
     pruefe(
-      !fs.existsSync(path.join(privatZiel, '2026_Hochzeit Meier', '03_Grafik')),
+      !fs.existsSync(path.join(privatZiel, 'P2026-001_Hochzeit Meier_2026', '03_Grafik')),
       'nicht angewählte Bereiche entstehen nicht',
     );
+
+    await screenshot(win, '16-projektnummer.png');
+    const marker = JSON.parse(fs.readFileSync(path.join(privatZiel, 'P2026-001_Hochzeit Meier_2026', '.lzm-projekt.json'), 'utf8'));
+    pruefe(marker.nummer === 'P2026-001' && marker.name === 'Hochzeit Meier' && !marker.nachtragen, 'der Projektmarker trägt die gezogene Nummer', JSON.stringify(marker));
+    const liste = await imFenster("[...document.getElementById('nummerWahl').options].map((o) => o.value)");
+    pruefe(liste.includes('P2026-900'), 'bestehende Projekte stehen zur Auswahl', liste.join(', '));
+
+    // Server nicht erreichbar: Ordner ohne Nummer, markiert, später nachtragen
+    const echterServer = process.env.LZM_NUMMERN_URL;
+    process.env.LZM_NUMMERN_URL = 'http://127.0.0.1:1';
+    const aus = await imFenster(`(async () => {
+      const name = document.getElementById('projektName');
+      name.value = 'Ohne Server';
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 400));
+      document.getElementById('btnErstellen').click();
+      await new Promise((r) => setTimeout(r, 1500));
+      return document.getElementById('meldungen').textContent;
+    })()`);
+    const ohneNummer = path.join(privatZiel, 'Ohne Server_2026');
+    pruefe(/Ohne Projektnummer/.test(aus) && fs.existsSync(ohneNummer), 'ohne Server entsteht der Ordner ohne Nummer', aus.slice(0, 90));
+    const offlineMarker = JSON.parse(fs.readFileSync(path.join(ohneNummer, '.lzm-projekt.json'), 'utf8'));
+    pruefe(offlineMarker.nummer === null && offlineMarker.nachtragen === true, 'der Marker merkt sich „nachtragen“', JSON.stringify(offlineMarker));
+    process.env.LZM_NUMMERN_URL = echterServer;
+    await imFenster("nummerNachtragen(" + JSON.stringify(ohneNummer) + ")");
+    await warten(800);
+    pruefe(fs.existsSync(path.join(privatZiel, 'P2026-002_Ohne Server_2026')), 'Nummer nachtragen benennt den Ordner um');
 
     await geheZu('vorlagen');
     const eigene = await imFenster(`(async () => {
@@ -816,5 +867,6 @@ app.whenReady().then(async () => {
   }
 
   console.log(fehler.length === 0 ? '\nAlle Prüfungen bestanden.' : `\n${fehler.length} Prüfung(en) fehlgeschlagen.`);
+  nummernServer.close();
   app.exit(fehler.length === 0 ? 0 : 1);
 });

@@ -52,6 +52,8 @@ function standard() {
     thema: 'auto',
     // Sicherungsziele: wohin eine Karte kopiert wird, mit Rolle
     ziele: [],
+    // Zentrale Projektnummer: Nummer beim Anlegen holen (Server siehe projektnummer.js)
+    projektnummer: { aktiv: true, server: '' },
     // Menüleiste und Kartenwache
     wache: {
       // Symbol in der Menüleiste zeigen und beim Einstecken fragen
@@ -92,6 +94,7 @@ function lade(userDir) {
   werte.wache.ignoriert = Array.isArray(werte.wache.ignoriert) ? werte.wache.ignoriert.map(String) : [];
   werte.wache.takt = Math.min(60, Math.max(2, Number(werte.wache.takt) || 4));
   werte.sicherung = { ...standard().sicherung, ...(werte.sicherung || {}) };
+  werte.projektnummer = { ...standard().projektnummer, ...(werte.projektnummer || {}) };
   werte.ziele = normalisiereZiele(werte.ziele);
   return werte;
 }
@@ -103,6 +106,7 @@ function speichere(userDir, aenderungen) {
   werte.kameras = normalisiereKameras(werte.kameras);
   werte.ziele = normalisiereZiele(werte.ziele);
   werte.wache = { ...standard().wache, ...(werte.wache || {}) };
+  werte.projektnummer = { ...standard().projektnummer, ...(werte.projektnummer || {}) };
   try {
     fs.mkdirSync(userDir, { recursive: true });
     fs.writeFileSync(path.join(userDir, DATEI), `${JSON.stringify(werte, null, 2)}\n`, 'utf8');

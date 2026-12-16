@@ -31,7 +31,7 @@ const nr2 = (n) => String(n).padStart(2, '0');
  * Setzt Platzhalter in einem Ordnermuster ein.
  *
  * Bekannt sind `{jahr}`, `{name}`, `{projekt}`, `{bereich}`, `{nr}`, `{nr2}`,
- * `{tag}`, `{datum}`, `{person}`. Ist ein Wert leer, fällt das Trennzeichen
+ * `{tag}`, `{datum}`, `{person}`, `{projektnummer}` (zentrale Nummer, siehe projektnummer.js). Ist ein Wert leer, fällt das Trennzeichen
  * davor mit weg – aus `{nr}_Tag_{datum}` wird ohne Datum schlicht `1_Tag`.
  *
  * @param {string} muster
@@ -151,7 +151,7 @@ const VORLAGE_PROJEKT = {
   beschreibung:
     'Ein einzelnes Projekt: Aufnahmen, Bearbeitung, fertige Dateien und Unterlagen. ' +
     'Ohne Tagesordner — gut für ein Shooting, einen Dreh oder einen Auftrag.',
-  wurzel: '{jahr}_{name}',
+  wurzel: '{projektnummer}_{name}_{jahr}',
   jahrNutzen: true,
   nameNutzen: true,
   nummeriereBereiche: true,
@@ -181,7 +181,7 @@ const VORLAGE_REISE = {
   beschreibung:
     'Für Urlaub, Freizeit oder eine mehrtägige Veranstaltung: je Tag ein Ordner, ' +
     'darin Fotos, Videos und Sonstiges.',
-  wurzel: '{jahr}_{name}',
+  wurzel: '{projektnummer}_{name}_{jahr}',
   jahrNutzen: true,
   nameNutzen: true,
   nummeriereBereiche: false,
@@ -395,7 +395,7 @@ function normalisiereConfig(config, vorlage) {
  *
  * @param {Vorlage} vorlage
  * @param {object} config
- * @param {{jahr?: string}} [ermittelt] bereits bestimmtes Jahr (siehe structure.js)
+ * @param {{jahr?: string, projektnummer?: string}} [ermittelt] bereits bestimmtes Jahr (siehe structure.js)
  * @returns {{ordner: string[], wurzel: string, warnungen: string[]}}
  */
 function baueOrdner(vorlage, config, ermittelt = {}) {
@@ -406,7 +406,7 @@ function baueOrdner(vorlage, config, ermittelt = {}) {
   const jahr = String(ermittelt.jahr != null ? ermittelt.jahr : cfg.jahr || '').trim();
   const name = cfg.name.trim();
 
-  const wurzel = sanitizeSegment(fuelleMuster(v.wurzel, { jahr, name, projekt: name }));
+  const wurzel = sanitizeSegment(fuelleMuster(v.wurzel, { jahr, name, projekt: name, projektnummer: String(ermittelt.projektnummer || '') }));
   if (!wurzel) {
     warnungen.push(
       v.nameNutzen && !name

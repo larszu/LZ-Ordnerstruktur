@@ -136,6 +136,10 @@
               <span>Name des Hauptordners</span>
               <input type="text" id="projektName" placeholder="z. B. Hochzeit Meier" />
             </label>
+            <label class="feld feld-breit" id="feldNummer" hidden>
+              <span>Projektnummer</span>
+              <select id="nummerWahl"><option value="">Neue Nummer holen</option></select>
+            </label>
             <span class="hinweis" id="wurzelInfo"></span>
           </div>
 
@@ -155,6 +159,7 @@
           </details>
 
           <div class="zeile zeile-umbruch zeile-still">
+            <button type="button" id="btnNachtragen" class="knopf knopf-klein knopf-still">Nummer nachtragen …</button>
             <button type="button" id="btnLaden" class="knopf knopf-klein knopf-still">Einstellungen laden …</button>
             <button type="button" id="btnSpeichern" class="knopf knopf-klein knopf-still">Einstellungen speichern …</button>
           </div>
