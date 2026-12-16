@@ -82,13 +82,13 @@ function bestimmeJahr(cfg, vorlage) {
  * @param {object} config
  * @returns {{ordner: string[], jahr: string, wurzel: string, warnungen: string[]}}
  */
-function planFuerVorlage(vorlage, config, projektnummer = '') {
+function planFuerVorlage(vorlage, config, projektnummer = '', optionen = {}) {
   const v = vorlagen.normalisiereVorlage(vorlage);
   const cfg = vorlagen.normalisiereConfig(config, v);
   const { jahr, warnung } = bestimmeJahr(cfg, v);
   if (warnung) return { ordner: [], jahr: '', wurzel: '', warnungen: [warnung] };
 
-  const ergebnis = vorlagen.baueOrdner(v, cfg, { jahr, projektnummer });
+  const ergebnis = vorlagen.baueOrdner(v, cfg, { jahr, projektnummer, datumSchema: optionen.datumSchema, jetzt: optionen.jetzt });
   return { ordner: ergebnis.ordner, jahr, wurzel: ergebnis.wurzel, warnungen: ergebnis.warnungen };
 }
 

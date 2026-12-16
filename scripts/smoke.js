@@ -186,11 +186,11 @@ const nummernServer = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
     if (req.headers.authorization !== 'Bearer smoke-token') return res.writeHead(401).end('{}');
     if (req.method === 'POST' && req.url === '/projektnummer') {
-      const nummer = `P2026-${String(NUMMERN.zaehler++).padStart(3, '0')}`;
+      const nummer = `2026_${String(NUMMERN.zaehler++).padStart(3, '0')}`;
       return res.writeHead(201).end(JSON.stringify({ nummer, name: JSON.parse(body).name }));
     }
     if (req.method === 'GET' && req.url === '/projekte') {
-      return res.writeHead(200).end(JSON.stringify([{ nummer: 'P2026-900', name: 'Bestehendes Projekt', kunde: null }]));
+      return res.writeHead(200).end(JSON.stringify([{ nummer: '2026_900', name: 'Bestehendes Projekt', kunde: null }]));
     }
     return res.writeHead(404).end('{}');
   });
@@ -343,9 +343,9 @@ app.whenReady().then(async () => {
       const name = document.getElementById('projektName');
       name.value = 'Hochzeit Meier';
       name.dispatchEvent(new Event('input', { bubbles: true }));
-      const jahr = document.getElementById('jahr');
-      jahr.value = '2026';
-      jahr.dispatchEvent(new Event('input', { bubbles: true }));
+      const datum = document.getElementById('datum');
+      datum.value = '2026-12-01';
+      datum.dispatchEvent(new Event('input', { bubbles: true }));
       const karte = document.querySelector('.projekt');
       karte.querySelector('.projekt-aktiv').checked = true;
       karte.querySelector('.projekt-aktiv').dispatchEvent(new Event('change', { bubbles: true }));
@@ -359,24 +359,25 @@ app.whenReady().then(async () => {
       await aktualisiereStruktur();
       document.getElementById('btnErstellen').click();
       await new Promise((r) => setTimeout(r, 1200));
-      return { wurzel: zustand.letzterPlan.wurzel, jahrSichtbar: !document.getElementById('feldJahr').hidden, nameSichtbar: !document.getElementById('feldName').hidden };
+      return { wurzel: zustand.letzterPlan.wurzel, datumSichtbar: !document.getElementById('feldDatum').hidden, nameSichtbar: !document.getElementById('feldName').hidden };
     })()`);
-    pruefe(privat.wurzel === 'PJJJJ-NNN_Hochzeit Meier_2026', 'die Vorschau zeigt Nummer, Namen und Jahr im Hauptordner', privat.wurzel);
+    pruefe(privat.wurzel === '2026/202612/20261201_JJJJ_NNN_Hochzeit Meier', 'die Vorschau zeigt Datumsebenen, Nummer und Namen im Projektordner', privat.wurzel);
+    pruefe(privat.datumSichtbar, 'das Datumsfeld erscheint bei Vorlagen mit Datumsebenen');
     pruefe(privat.nameSichtbar, 'das Namensfeld erscheint nur, wenn die Vorlage es braucht');
     pruefe(
-      fs.existsSync(path.join(privatZiel, 'P2026-001_Hochzeit Meier_2026', '01_Foto', '01_Original')),
+      fs.existsSync(path.join(privatZiel, '2026', '202612', '20261201_2026_001_Hochzeit Meier', '01_Foto', '01_Original')),
       'die Bereiche der privaten Vorlage liegen auf der Platte',
     );
     pruefe(
-      !fs.existsSync(path.join(privatZiel, 'P2026-001_Hochzeit Meier_2026', '03_Grafik')),
+      !fs.existsSync(path.join(privatZiel, '2026', '202612', '20261201_2026_001_Hochzeit Meier', '03_Grafik')),
       'nicht angewählte Bereiche entstehen nicht',
     );
 
     await screenshot(win, '16-projektnummer.png');
-    const marker = JSON.parse(fs.readFileSync(path.join(privatZiel, 'P2026-001_Hochzeit Meier_2026', '.lzm-projekt.json'), 'utf8'));
-    pruefe(marker.nummer === 'P2026-001' && marker.name === 'Hochzeit Meier' && !marker.nachtragen, 'der Projektmarker trägt die gezogene Nummer', JSON.stringify(marker));
+    const marker = JSON.parse(fs.readFileSync(path.join(privatZiel, '2026', '202612', '20261201_2026_001_Hochzeit Meier', '.lzm-projekt.json'), 'utf8'));
+    pruefe(marker.nummer === '2026_001' && marker.name === 'Hochzeit Meier' && !marker.nachtragen, 'der Projektmarker trägt die gezogene Nummer', JSON.stringify(marker));
     const liste = await imFenster("[...document.getElementById('nummerWahl').options].map((o) => o.value)");
-    pruefe(liste.includes('P2026-900'), 'bestehende Projekte stehen zur Auswahl', liste.join(', '));
+    pruefe(liste.includes('2026_900'), 'bestehende Projekte stehen zur Auswahl', liste.join(', '));
 
     // Server nicht erreichbar: Ordner ohne Nummer, markiert, später nachtragen
     const echterServer = process.env.LZM_NUMMERN_URL;
@@ -390,14 +391,14 @@ app.whenReady().then(async () => {
       await new Promise((r) => setTimeout(r, 1500));
       return document.getElementById('meldungen').textContent;
     })()`);
-    const ohneNummer = path.join(privatZiel, 'Ohne Server_2026');
+    const ohneNummer = path.join(privatZiel, '2026', '202612', '20261201_Ohne Server');
     pruefe(/Ohne Projektnummer/.test(aus) && fs.existsSync(ohneNummer), 'ohne Server entsteht der Ordner ohne Nummer', aus.slice(0, 90));
     const offlineMarker = JSON.parse(fs.readFileSync(path.join(ohneNummer, '.lzm-projekt.json'), 'utf8'));
     pruefe(offlineMarker.nummer === null && offlineMarker.nachtragen === true, 'der Marker merkt sich „nachtragen“', JSON.stringify(offlineMarker));
     process.env.LZM_NUMMERN_URL = echterServer;
     await imFenster("nummerNachtragen(" + JSON.stringify(ohneNummer) + ")");
     await warten(800);
-    pruefe(fs.existsSync(path.join(privatZiel, 'P2026-002_Ohne Server_2026')), 'Nummer nachtragen benennt den Ordner um');
+    pruefe(fs.existsSync(path.join(privatZiel, '2026', '202612', '20261201_2026_002_Ohne Server')), 'Nummer nachtragen benennt den Ordner um');
 
     await geheZu('vorlagen');
     const eigene = await imFenster(`(async () => {

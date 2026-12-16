@@ -1,7 +1,40 @@
 {
   "vorlage": "projekt",
   "name": "Projekt (Foto oder Film)",
-  "wurzelMuster": "{projektnummer}_{name}_{jahr}",
+  "datumSchemaStandard": "jahr-monat-tag",
+  "datumSchemata": {
+    "jahr-monat-tag": [
+      "{j}",
+      "{j}{mo}",
+      "{j}{mo}{t}"
+    ],
+    "jahr-monat": [
+      "{j}",
+      "{mo} {monatName}"
+    ],
+    "jahr-monat-strich": [
+      "{j}",
+      "{j}-{mo}-{t}"
+    ],
+    "nur-jahr": [
+      "{j}"
+    ]
+  },
+  "monate": [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember"
+  ],
+  "wurzelMuster": "{datum8}_{projektnummer}_{name}",
   "ordner": [
     "01_Foto",
     "01_Foto/01_Original",

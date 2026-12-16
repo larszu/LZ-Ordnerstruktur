@@ -18,7 +18,10 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 const MARKER = '.lzm-projekt.json';
-const NUMMER_MUSTER = /^[PS]\d{4}-\d{3,}$/;
+// Neu: 2026_003 (Software: S2026_003). Altformat P2026-003 / S2026-003 bleibt lesbar, wird nie umbenannt.
+const NUMMER_MUSTER = /^(?:S?\d{4}_\d{3,}|[PS]\d{4}-\d{3,})$/;
+/** Platzhalter für die Vorschau, solange keine echte Nummer geholt ist. */
+const NUMMER_PLATZHALTER = 'JJJJ_NNN';
 const ZEITLIMIT_MS = 5000;
 
 /** Token aus Umgebung oder (macOS) Schlüsselbund; leer, wenn keines da ist. */
@@ -108,6 +111,15 @@ function leseMarker(wurzelPfad) {
 }
 
 /**
+ * Setzt die Nummer in den Namen des Projektordners: hinter das Datum
+ * (`20261201_Name` -> `20261201_2026_003_Name`), sonst davor. Datumsebenen bleiben unberührt.
+ */
+function ordnerNameMitNummer(name, nummer) {
+  const m = /^(\d{8})_(.+)$/.exec(name);
+  return m ? `${m[1]}_${nummer}_${m[2]}` : `${nummer}_${name}`;
+}
+
+/**
  * Holt die fehlende Nummer für einen Ordner mit `nachtragen: true`, stellt sie dem
  * Ordnernamen voran und aktualisiert den Marker. Bei Misserfolg bleibt alles unverändert.
  * @returns {Promise<{ok: boolean, pfad?: string, nummer?: string, grund?: string}>}
@@ -118,7 +130,7 @@ async function nachtragen(wurzelPfad, opt) {
   if (marker.nummer) return { ok: true, pfad: wurzelPfad, nummer: marker.nummer };
   const r = await neueNummer({ name: marker.name, kunde: marker.kunde }, opt);
   if (!r.ok) return r;
-  const neuerPfad = path.join(path.dirname(wurzelPfad), `${r.nummer}_${path.basename(wurzelPfad)}`);
+  const neuerPfad = path.join(path.dirname(wurzelPfad), ordnerNameMitNummer(path.basename(wurzelPfad), r.nummer));
   if (fs.existsSync(neuerPfad)) return { ok: false, grund: `${path.basename(neuerPfad)} existiert schon.` };
   fs.renameSync(wurzelPfad, neuerPfad);
   const { nachtragen: _weg, ...rest } = marker;
@@ -126,4 +138,4 @@ async function nachtragen(wurzelPfad, opt) {
   return { ok: true, pfad: neuerPfad, nummer: r.nummer };
 }
 
-module.exports = { MARKER, holeToken, serverAdresse, neueNummer, listeProjekte, baueMarker, schreibeMarker, leseMarker, nachtragen };
+module.exports = { MARKER, NUMMER_MUSTER, NUMMER_PLATZHALTER, ordnerNameMitNummer, holeToken, serverAdresse, neueNummer, listeProjekte, baueMarker, schreibeMarker, leseMarker, nachtragen };
