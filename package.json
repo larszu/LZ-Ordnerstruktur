@@ -168,5 +168,9 @@
   "optionalDependencies": {
     "exiftool-vendored.exe": "^13.59.2",
     "exiftool-vendored.pl": "^13.59.2"
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "node-gyp": "^13.2.0"
   }
 }
