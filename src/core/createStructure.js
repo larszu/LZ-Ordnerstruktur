@@ -14,11 +14,12 @@ const { VORLAGE_SOLA } = require('./vorlagen');
  * @param {object} config
  * @param {object} [vorlage] Vorlage, nach der gebaut wird (Standard: Sola)
  * @param {string} [projektnummer] Wert für `{projektnummer}` im Hauptordner-Muster
+ * @param {{datumSchema?: string, jetzt?: Date}} [optionen] Datumsschema der Ebenen über dem Projektordner
  * @returns {{erstellt: number, vorhanden: number, jahr: string, wurzel: string,
  *            warnungen: string[], fehler: Array<{pfad: string, grund: string}>}}
  */
-function createStructure(zielPfad, config, vorlage = VORLAGE_SOLA, projektnummer = '') {
-  const { ordner, jahr, warnungen } = planFuerVorlage(vorlage, config, projektnummer);
+function createStructure(zielPfad, config, vorlage = VORLAGE_SOLA, projektnummer = '', optionen = {}) {
+  const { ordner, jahr, warnungen, wurzel: wurzelRel } = planFuerVorlage(vorlage, config, projektnummer, optionen);
   const fehler = [];
   let erstellt = 0;
   let vorhanden = 0;
@@ -30,7 +31,7 @@ function createStructure(zielPfad, config, vorlage = VORLAGE_SOLA, projektnummer
     return { erstellt, vorhanden, jahr, wurzel: '', warnungen, fehler };
   }
 
-  const wurzel = path.join(zielPfad, ordner[0]);
+  const wurzel = path.join(zielPfad, ...wurzelRel.split('/'));
 
   for (const relativ of ordner) {
     // Segmente einzeln zusammensetzen, damit der Trenner zur Plattform passt.

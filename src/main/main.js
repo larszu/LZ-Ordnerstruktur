@@ -211,6 +211,9 @@ ipcMain.handle('dialog:ordnerWaehlen', async (_e, titel) => {
 
 // --- Projektnummer -----------------------------------------------------------
 
+/** Datumsschema der Ebenen über dem Projektordner, aus den Einstellungen. */
+const datumOptionen = () => ({ datumSchema: einstellungen.lade(userDir()).datumSchema });
+
 const nutztNummer = (vorlage) => /\{projektnummer\}/.test(vorlage.wurzel || '');
 
 /** Serveradresse, Token (nie geloggt) und Schalter für die zentrale Projektnummer. */
@@ -220,12 +223,18 @@ async function nummernZugang() {
 }
 
 /** Eine Nummer, die für diesen Namen im Zielordner schon vergeben wurde (Wiederholung ohne neue Nummer). */
-function vorhandeneNummer(zielPfad, name) {
+function vorhandeneNummer(zielPfad, name, tiefe = 3) {
   try {
     for (const eintrag of fs.readdirSync(zielPfad, { withFileTypes: true })) {
-      if (!eintrag.isDirectory()) continue;
-      const m = nummern.leseMarker(path.join(zielPfad, eintrag.name));
+      if (!eintrag.isDirectory() || eintrag.name.startsWith('.')) continue;
+      const pfad = path.join(zielPfad, eintrag.name);
+      const m = nummern.leseMarker(pfad);
       if (m && m.nummer && m.name === name) return m.nummer;
+      // Der Projektordner liegt unter den Datumsebenen (JJJJ/JJJJMM/…).
+      if (!m && tiefe > 1) {
+        const tiefer = vorhandeneNummer(pfad, name, tiefe - 1);
+        if (tiefer) return tiefer;
+      }
     }
   } catch (_) {
     // Zielordner nicht lesbar: dann gibt es nichts zu übernehmen.
@@ -236,7 +245,7 @@ function vorhandeneNummer(zielPfad, name) {
 ipcMain.handle('plan:vorschau', async (_e, { config, vorlageId, nummer }) => {
   const vorlage = holeVorlage(vorlageId);
   const zugang = nutztNummer(vorlage) ? await nummernZugang() : null;
-  const plan = planFuerVorlage(vorlage, config, zugang && zugang.aktiv ? nummer || 'PJJJJ-NNN' : '');
+  const plan = planFuerVorlage(vorlage, config, zugang && zugang.aktiv ? nummer || nummern.NUMMER_PLATZHALTER : '', datumOptionen());
   return { ...plan, vorlageId: vorlage.id, nummerAktiv: Boolean(zugang && zugang.aktiv) };
 });
 
@@ -258,7 +267,7 @@ ipcMain.handle('struktur:erstellen', async (_e, { zielPfad, config, vorlageId, n
   // status: neu | uebernommen | vorhanden | offline | aus
   let info = { status: 'aus', nummer: '' };
   if (aktiv && zugang.aktiv) {
-    const gewaehlt = /^[PS]\d{4}-\d{3,}$/.test(String(nummer || '')) ? nummer : '';
+    const gewaehlt = nummern.NUMMER_MUSTER.test(String(nummer || '')) ? nummer : '';
     const bekannt = gewaehlt ? '' : vorhandeneNummer(zielPfad, name);
     if (gewaehlt) info = { status: 'uebernommen', nummer: gewaehlt };
     else if (bekannt) info = { status: 'vorhanden', nummer: bekannt };
@@ -267,7 +276,7 @@ ipcMain.handle('struktur:erstellen', async (_e, { zielPfad, config, vorlageId, n
       info = r.ok ? { status: 'neu', nummer: r.nummer } : { status: 'offline', nummer: '', grund: r.grund };
     }
   }
-  const ergebnis = createStructure(zielPfad, config, vorlage, info.nummer);
+  const ergebnis = createStructure(zielPfad, config, vorlage, info.nummer, datumOptionen());
   if (aktiv && zugang.aktiv && ergebnis.wurzel && fs.existsSync(ergebnis.wurzel)) {
     try {
       if (!nummern.leseMarker(ergebnis.wurzel)) {
@@ -305,7 +314,7 @@ ipcMain.handle('vorlagen:configPruefen', (_e, { config, vorlageId }) =>
 // Vorschau für den Vorlagen-Editor: der Baum, den ein Entwurf ergäbe.
 ipcMain.handle('vorlagen:probe', (_e, { vorlage, config }) => {
   const v = vorlagen.normalisiereVorlage(vorlage);
-  return planFuerVorlage(v, config || beispielConfig(v));
+  return planFuerVorlage(v, config || beispielConfig(v), '', datumOptionen());
 });
 
 /**

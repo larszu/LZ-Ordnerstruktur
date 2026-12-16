@@ -29,6 +29,11 @@ const zustand = {
 };
 
 const $ = (id) => document.getElementById(id);
+/** Heute als `yyyy-MM-dd` (Ortszeit) – Standard für das Projektdatum. */
+const heuteIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const $$ = (sel, wurzel = document) => [...wurzel.querySelectorAll(sel)];
 
 // Muss zur Prüfung in src/core/validate.js passen.
@@ -290,6 +295,9 @@ async function waehleVorlage(id, { stillSpeichern = false } = {}) {
 
   $('feldJahr').hidden = !vorlage.jahrNutzen;
   $('feldName').hidden = !vorlage.nameNutzen;
+  $('feldDatum').hidden = !vorlage.datumEbenen;
+  if (vorlage.datumEbenen && !zustand.config.datum) zustand.config.datum = heuteIso();
+  $('datum').value = zustand.config.datum || '';
   await ladeNummernListe(vorlage);
   $('projektName').value = zustand.config.name || '';
   $('jahr').value = zustand.config.jahr || '';
@@ -429,6 +437,10 @@ function verdrahteStruktur() {
     zustand.config.jahr = $('jahr').value.trim();
     aktualisiereStruktur({ ohneFelder: true });
   });
+  $('datum').addEventListener('input', () => {
+    zustand.config.datum = $('datum').value;
+    aktualisiereStruktur({ ohneFelder: true });
+  });
   $('projektName').addEventListener('input', () => {
     zustand.config.name = $('projektName').value;
     aktualisiereStruktur({ ohneFelder: true });
@@ -486,6 +498,7 @@ async function aktualisiereStruktur(optionen = {}) {
   if (!optionen.ohneFelder) {
     $('jahr').value = zustand.config.jahr || '';
     $('projektName').value = zustand.config.name || '';
+    $('datum').value = zustand.config.datum || '';
   }
 
   const plan = await lz.vorschau(zustand.config, zustand.vorlage.id, $('nummerWahl').value);

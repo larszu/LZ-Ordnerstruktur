@@ -20,6 +20,26 @@
 
 const { berechneWoche, normalisiereTage, SOLA_TAGE } = require('./dates');
 const { sanitizeSegment, compactNames } = require('./validate');
+const { ordnerAusSchema, DATUM_SCHEMATA } = require('./sortieren');
+
+/**
+ * Datumsebenen über dem Projektordner. Eine Tagesebene (`{t}`) entfällt: der
+ * Projektordner beginnt selbst mit JJJJMMTT und ersetzt sie.
+ */
+function datumEbenenFuer(schemaKey, d) {
+  const schema = DATUM_SCHEMATA.find((x) => x.key === schemaKey) || DATUM_SCHEMATA[0];
+  const ebenen = ordnerAusSchema(schema.key, d);
+  if (/\{t\}/.test(schema.muster[schema.muster.length - 1])) ebenen.pop();
+  return ebenen;
+}
+
+/** Zerlegt `yyyy-MM-dd` in Jahr, Monat, Tag; leer oder ungültig = heute. */
+function datumTeile(text, jetzt = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || '').trim());
+  if (m) return { j: m[1], mo: m[2], t: m[3] };
+  const z = (n) => String(n).padStart(2, '0');
+  return { j: String(jetzt.getFullYear()), mo: z(jetzt.getMonth() + 1), t: z(jetzt.getDate()) };
+}
 
 /** Wie viele Namen eine Namensliste maximal fasst. */
 const ANZAHL_NAMEN = 10;
@@ -31,7 +51,7 @@ const nr2 = (n) => String(n).padStart(2, '0');
  * Setzt Platzhalter in einem Ordnermuster ein.
  *
  * Bekannt sind `{jahr}`, `{name}`, `{projekt}`, `{bereich}`, `{nr}`, `{nr2}`,
- * `{tag}`, `{datum}`, `{person}`, `{projektnummer}` (zentrale Nummer, siehe projektnummer.js). Ist ein Wert leer, fällt das Trennzeichen
+ * `{tag}`, `{datum}`, `{datum8}` (JJJJMMTT), `{person}`, `{projektnummer}` (zentrale Nummer, siehe projektnummer.js). Ist ein Wert leer, fällt das Trennzeichen
  * davor mit weg – aus `{nr}_Tag_{datum}` wird ohne Datum schlicht `1_Tag`.
  *
  * @param {string} muster
@@ -151,8 +171,9 @@ const VORLAGE_PROJEKT = {
   beschreibung:
     'Ein einzelnes Projekt: Aufnahmen, Bearbeitung, fertige Dateien und Unterlagen. ' +
     'Ohne Tagesordner — gut für ein Shooting, einen Dreh oder einen Auftrag.',
-  wurzel: '{projektnummer}_{name}_{jahr}',
-  jahrNutzen: true,
+  wurzel: '{datum8}_{projektnummer}_{name}',
+  datumEbenen: true,
+  jahrNutzen: false,
   nameNutzen: true,
   nummeriereBereiche: true,
   standardTage: 1,
@@ -331,6 +352,7 @@ function normalisiereVorlage(roh) {
     beschreibung: String(v.beschreibung || ''),
     wurzel: String(v.wurzel == null ? '{name}' : v.wurzel),
     jahrNutzen: v.jahrNutzen !== false,
+    datumEbenen: Boolean(v.datumEbenen),
     nameNutzen: Boolean(v.nameNutzen),
     nummeriereBereiche: v.nummeriereBereiche !== false,
     standardTage: normalisiereTage(v.standardTage, SOLA_TAGE),
@@ -347,7 +369,7 @@ function normalisiereVorlage(roh) {
  */
 function leereConfig(vorlage) {
   const v = normalisiereVorlage(vorlage);
-  const config = { vorlage: v.id, jahr: '', name: '' };
+  const config = { vorlage: v.id, jahr: '', name: '', datum: '' };
   for (const projekt of v.projekte) {
     const eintrag = {
       aktiv: false,
@@ -369,6 +391,7 @@ function normalisiereConfig(config, vorlage) {
     vorlage: String(quelle.vorlage || v.id),
     jahr: String(quelle.jahr || ''),
     name: String(quelle.name || ''),
+    datum: String(quelle.datum || ''),
   };
   for (const projekt of v.projekte) {
     const src = quelle[projekt.key] || {};
@@ -406,7 +429,13 @@ function baueOrdner(vorlage, config, ermittelt = {}) {
   const jahr = String(ermittelt.jahr != null ? ermittelt.jahr : cfg.jahr || '').trim();
   const name = cfg.name.trim();
 
-  const wurzel = sanitizeSegment(fuelleMuster(v.wurzel, { jahr, name, projekt: name, projektnummer: String(ermittelt.projektnummer || '') }));
+  // Datumsebenen (z. B. 2026 / 202612) liegen über dem Projektordner, der mit JJJJMMTT beginnt.
+  const d = datumTeile(cfg.datum, ermittelt.jetzt);
+  const ebenen = v.datumEbenen ? datumEbenenFuer(ermittelt.datumSchema, d).map((e) => sanitizeSegment(e)).filter(Boolean) : [];
+  const projektOrdner = sanitizeSegment(fuelleMuster(v.wurzel, {
+    jahr, name, projekt: name, projektnummer: String(ermittelt.projektnummer || ''), datum8: `${d.j}${d.mo}${d.t}`,
+  }));
+  const wurzel = projektOrdner && (!v.datumEbenen || name) ? [...ebenen, projektOrdner].join('/') : '';
   if (!wurzel) {
     warnungen.push(
       v.nameNutzen && !name
@@ -418,6 +447,7 @@ function baueOrdner(vorlage, config, ermittelt = {}) {
 
   /** @type {Set<string>} */
   const ordner = new Set([wurzel]);
+  ebenen.forEach((_e, i) => ordner.add(ebenen.slice(0, i + 1).join('/')));
 
   /** Hängt bereinigte Segmente an einen schon bereinigten Pfad an. */
   const add = (eltern, ...segmente) => {
@@ -595,4 +625,6 @@ module.exports = {
   baueOrdner,
   importZiele,
   fuelleMuster,
+  datumTeile,
+  datumEbenenFuer,
 };

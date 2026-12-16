@@ -206,13 +206,15 @@ Stelle — nach dem Löschen gilt wieder die mitgelieferte.
 
 ### Zentrale Projektnummer
 
-Vorlagen, deren Hauptordner-Muster `{projektnummer}` enthält (Standard bei „Projekt“ und „Reise“: `{projektnummer}_{name}_{jahr}`), holen beim Anlegen eine Nummer vom Nummernserver (`POST /projektnummer`, Nummern wie `P2026-001`). Die Nummer steht als Präfix vor dem Hauptordner, und in der Wurzel liegt `.lzm-projekt.json` mit `nummer`, `name`, `kunde`, `angelegt` und `quelle`. Die App erfindet nie selbst eine Nummer.
+Vorlagen, deren Hauptordner-Muster `{projektnummer}` enthält (Standard bei „Projekt“ und „Reise“), holen beim Anlegen eine Nummer vom Nummernserver (`POST /projektnummer`, Nummern wie `2026_001`, Softwareprojekte `S2026_001`; das Altformat `P2026-001` bleibt lesbar und wird nie umbenannt). Die Nummer steht im Namen des Hauptordners, und darin liegt `.lzm-projekt.json` mit `nummer`, `name`, `kunde`, `angelegt` und `quelle`. Die App erfindet nie selbst eine Nummer.
+
+**Die Vorlage „Projekt“ legt den Ordner unter den Datumsebenen an:** `2026 / 202612 / 20261201_2026_003_Testprojekt / 01_Foto …`. Die Ebenen kommen aus der Einstellung „Datumsschema“ (Standard `Jahr / Jahr+Monat / …`); der Projektordner beginnt immer mit JJJJMMTT, dann folgen Nummer und Name. Ohne Nummer (etwa offline) entfällt sie samt Unterstrich. Das Feld „Datum des Projekts“ steht auf heute, für einen Termin lässt es sich ändern. `vorlagen/projekt.json` liefert Datumsmuster und Ordnerliste für die Q920 (`npm run vorlage:export`, `npm run vorlage:check`).
 
 ![Projektnummer](docs/screenshots/16-projektnummer.png)
 
 - **Einrichtung:** Serveradresse unter `projektnummer.server` in `einstellungen.json` oder per Umgebungsvariable `LZM_NUMMERN_URL`. Das Token liegt unter macOS im Schlüsselbund (Dienst `lzm-nummern-token`, Konto `lzm`), unter Windows und Linux in `LZM_NUMMERN_TOKEN`. Es wird weder geloggt noch gespeichert.
 - **Abschalten:** `projektnummer.aktiv: false` in den Einstellungen, oder `{projektnummer}` aus dem Muster der Vorlage streichen.
-- **Server nicht erreichbar oder Token fehlt:** Der Ordner entsteht ohne Nummer, der Marker trägt `"nummer": null` und `"nachtragen": true`. „Nummer nachtragen“ (Knopf in der Meldung oder unten auf der Seite „Ordnerstruktur“) holt die Nummer später, stellt sie dem Ordnernamen voran und aktualisiert den Marker.
+- **Server nicht erreichbar oder Token fehlt:** Der Ordner entsteht ohne Nummer, der Marker trägt `"nummer": null` und `"nachtragen": true`. „Nummer nachtragen“ (Knopf in der Meldung oder unten auf der Seite „Ordnerstruktur“) holt die Nummer später, setzt sie hinter das Datum in den Namen des Projektordners (die Datumsebenen bleiben unverändert) und aktualisiert den Marker.
 - **Vorhandene Nummer übernehmen:** Im Feld „Projektnummer“ lässt sich ein bestehendes Projekt aus `GET /projekte` wählen. So tragen mehrere Ordner zu einem Projekt dieselbe Nummer. Wird derselbe Name im selben Zielordner erneut angelegt, bleibt die Nummer ebenfalls.
 
 ### Die Sola-Struktur

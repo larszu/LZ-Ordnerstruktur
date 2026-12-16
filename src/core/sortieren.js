@@ -651,6 +651,7 @@ module.exports = {
   DOKUMENT,
   PROTOKOLL_ORDNER,
   DATUM_SCHEMATA,
+  MONATE,
   AUFRAEUM_KATEGORIEN,
   schemaListe,
   ordnerAusSchema,

@@ -117,17 +117,40 @@ function config(vorlage, projektKey, daten) {
   return c;
 }
 
-test('das private Projekt baut Jahr und Namen in den Hauptordner', () => {
+test('das Projekt liegt unter den Datumsebenen, der Ordner beginnt mit JJJJMMTT', () => {
   const v = eingebauteVorlage('projekt');
-  const c = config(v, 'projekt', { bereiche: ['foto'], wurzel: { jahr: '2026', name: 'Hochzeit Meier' } });
-  const { ordner, wurzel } = baueOrdner(v, c, { jahr: '2026' });
-  assert.equal(wurzel, 'Hochzeit Meier_2026');
-  assert.ok(ordner.includes('Hochzeit Meier_2026/01_Foto'));
-  assert.ok(ordner.includes('Hochzeit Meier_2026/01_Foto/01_Original'));
-  assert.ok(ordner.includes('Hochzeit Meier_2026/01_Foto/04_Export'));
+  const c = config(v, 'projekt', { bereiche: ['foto'] });
+  c.name = 'Testprojekt';
+  c.datum = '2026-12-01';
+  const { ordner, wurzel } = baueOrdner(v, c, { datumSchema: 'jahr-monat-tag' });
+  assert.equal(wurzel, '2026/202612/20261201_Testprojekt');
+  assert.ok(ordner.includes('2026'));
+  assert.ok(ordner.includes('2026/202612'));
+  assert.ok(ordner.includes('2026/202612/20261201_Testprojekt/01_Foto/01_Original'));
+  assert.ok(ordner.includes('2026/202612/20261201_Testprojekt/01_Foto/04_Export'));
 
-  const mitNummer = baueOrdner(v, c, { jahr: '2026', projektnummer: 'P2026-007' });
-  assert.equal(mitNummer.wurzel, 'P2026-007_Hochzeit Meier_2026');
+  const mitNummer = baueOrdner(v, c, { projektnummer: '2026_003', datumSchema: 'jahr-monat-tag' });
+  assert.equal(mitNummer.wurzel, '2026/202612/20261201_2026_003_Testprojekt');
+});
+
+test('andere Datumsschemata liefern deren Ebenen, der Projektordner beginnt immer mit JJJJMMTT', () => {
+  const v = eingebauteVorlage('projekt');
+  const c = config(v, 'projekt', { bereiche: ['foto'] });
+  c.name = 'X';
+  c.datum = '2026-12-01';
+  assert.equal(baueOrdner(v, c, { datumSchema: 'jahr-monat' }).wurzel, '2026/12 Dezember/20261201_X');
+  assert.equal(baueOrdner(v, c, { datumSchema: 'nur-jahr' }).wurzel, '2026/20261201_X');
+  assert.equal(baueOrdner(v, c, { datumSchema: 'jahr-monat-strich' }).wurzel, '2026/20261201_X');
+});
+
+test('ohne Datum gilt heute, ohne Namen gibt es eine Warnung', () => {
+  const v = eingebauteVorlage('projekt');
+  const c = config(v, 'projekt', { bereiche: ['foto'] });
+  c.name = 'X';
+  const heute = baueOrdner(v, c, { jetzt: new Date(2027, 0, 5) });
+  assert.equal(heute.wurzel, '2027/202701/20270105_X');
+  c.name = '';
+  assert.equal(baueOrdner(v, c).warnungen.length, 1);
 });
 
 test('ein Projekt ohne eigenen Ordner legt die Bereiche direkt in die Wurzel', () => {
