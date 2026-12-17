@@ -590,12 +590,13 @@ Aus dem **Brand Guide 2.0** bleiben Palette, Logo, Signet und Tonfall
 unverändert; die Print-Regeln (keine Rundungen, keine Schatten, Versalien in
 Knöpfen) gelten für die Oberfläche nicht.
 
-Die Programmsymbole werden aus der Logo-Geometrie des Brand Kits erzeugt:
+Das Programmsymbol (`build/icon.png`, `icon.ico`, `icon.icns`) kommt aus
+larszu/lz-icons. Signet und Menüleisten-Symbole werden aus der
+Logo-Geometrie des Brand Kits erzeugt:
 
 ```bash
-npm run logo   # schreibt build/icon.png, build/icon.ico, src/renderer/signet.svg
-               # (und .png) sowie die Symbole für die Menüleiste
-               # (src/renderer/tray*.png)
+npm run logo   # schreibt src/renderer/signet.svg und signet.png sowie die
+               # Symbole für die Menüleiste (src/renderer/tray*.png)
 ```
 
 ## Entwicklung
@@ -715,7 +716,7 @@ src/main/       Electron-Hauptprozess: Fenster, Menü, Dialoge, IPC
   wache.js        sieht im Takt nach, ob eine Karte gesteckt wurde
 src/renderer/   Oberfläche (HTML/CSS/JS, ohne Node-Zugriff)
 scripts/smoke.js    Headless-Durchlauf, erzeugt zugleich die Screenshots
-scripts/logo.js     erzeugt die Programmsymbole aus der Logo-Geometrie
+scripts/logo.js     erzeugt Signet und Tray-Symbole aus der Logo-Geometrie (App-Icon: larszu/lz-icons)
 scripts/after-pack.js   prüft ExifTool im Paket und signiert die macOS-App ad hoc
 resources/presets/  Die mitgelieferten Lightroom-Vorlagen
 resources/EXIFTOOL-LIZENZ.txt   Lizenzhinweis für das mitgelieferte ExifTool
