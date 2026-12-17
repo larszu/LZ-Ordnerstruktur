@@ -9,8 +9,9 @@
  *
  *   node scripts/logo.js
  *
- * schreibt build/icon.png (1024), build/icon.ico, src/renderer/signet.png und
- * die Symbole für die Menüleiste (src/renderer/tray*.png).
+ * schreibt src/renderer/signet.png/.svg, resources/logo.png und die Symbole
+ * für die Menüleiste (src/renderer/tray*.png). Das Programmsymbol
+ * (build/icon.png, build/icon.ico) kommt aus larszu/lz-icons.
  */
 
 const fs = require('fs');
@@ -213,11 +214,6 @@ function schreibe(ziel, inhalt) {
 
 function main() {
   const wurzel = path.join(__dirname, '..');
-  schreibe(path.join(wurzel, 'build', 'icon.png'), alsPng(zeichne(1024, true), 1024));
-  schreibe(
-    path.join(wurzel, 'build', 'icon.ico'),
-    alsIco([16, 24, 32, 48, 64, 128, 256].map((g) => ({ groesse: g, png: alsPng(zeichne(g, true), g) }))),
-  );
   // Für die Kopfzeile der App: Signet als SVG, das die Textfarbe erbt.
   schreibe(path.join(wurzel, 'src', 'renderer', 'signet.svg'), alsSvg());
   // Das PNG bleibt für Stellen, die kein SVG annehmen.
