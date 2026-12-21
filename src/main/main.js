@@ -765,9 +765,9 @@ const warteschlange = new Warteschlange({
     sendeStand(ereignis.stand);
     if (ereignis.art === 'auftragFertig') {
       const auftrag = ereignis.stand.alle.find((a) => a.id === ereignis.auftragId);
-      if (auftrag) benachrichtige(auftrag.formatieren ? 'Karte gesichert' : 'Sicherung nicht vollständig', auftrag.satz);
+      if (auftrag) benachrichtige(auftrag.alleGeprueft ? 'Geplante Medien geprüft' : 'Sicherung nicht vollständig', auftrag.satz);
       // Für die Liste „Erste Schritte": einmal vollständig gesichert reicht.
-      if (auftrag && auftrag.formatieren && !einstellungen.lade(userDir()).schonGesichert) {
+      if (auftrag && auftrag.alleGeprueft && !einstellungen.lade(userDir()).schonGesichert) {
         einstellungen.speichere(userDir(), { schonGesichert: true });
       }
     }
@@ -951,6 +951,7 @@ async function sichereKarte({ pfad, unterordner = '', umbenennen = false, method
     quelle: pfad,
     quelleName: geraet ? geraet.name : path.basename(pfad),
     ziele: bereit.map((z) => ({ pfad: z.pfad, name: z.name, rolle: z.rolle })),
+    nichtAngeschlosseneZiele: liste.filter((z) => z.aktiv && !z.angeschlossen).map((z) => z.name),
     plan: scan.plan,
     methode,
     schema: 'datum',

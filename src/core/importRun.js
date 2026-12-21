@@ -347,9 +347,7 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
 
 /**
  * Prüft, welche Dateien eines Plans auf einem Ziel schon liegen — ohne etwas zu
- * verändern. Erst diese Prüfung darf den Satz „die Karte kann formatiert
- * werden" auslösen; ein Fortschrittsbalken, der durchgelaufen ist, darf es
- * nicht.
+ * verändern. Sie prüft nur Dateien des Plans, nicht die gesamte Quellkarte.
  *
  * Gesucht wird der direkte Zielname und die durchnummerierten Varianten
  * (`name_1.jpg`), weil {@link freierName} beim Kopieren so ausweicht.

@@ -66,8 +66,8 @@ class Menueleiste {
       eintraege.push({ type: 'separator' });
     }
 
-    const nichtFertig = (stand.erledigt || []).filter((a) => !a.formatieren);
-    const fertig = (stand.erledigt || []).filter((a) => a.formatieren);
+    const nichtFertig = (stand.erledigt || []).filter((a) => !a.alleGeprueft);
+    const fertig = (stand.erledigt || []).filter((a) => a.alleGeprueft);
     if (fertig.length > 0 || nichtFertig.length > 0) {
       eintraege.push({ label: 'Zuletzt', enabled: false });
       for (const a of [...nichtFertig, ...fertig].slice(0, 6)) {

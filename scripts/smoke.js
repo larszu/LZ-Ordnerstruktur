@@ -777,8 +777,8 @@ app.whenReady().then(async () => {
     pruefe(Boolean(auftrag), 'der Hintergrundauftrag kommt zum Ende');
     if (auftrag) {
       pruefe(auftrag.status === 'fertig', 'er meldet sich fertig', `${auftrag.status} — ${auftrag.fehlerText || ''}`);
-      pruefe(auftrag.formatieren === true, 'erst jetzt darf die Karte formatiert werden', auftrag.satz);
-      pruefe(/kann formatiert werden/.test(auftrag.satz), 'der Satz sagt es im Klartext', auftrag.satz);
+      pruefe(auftrag.alleGeprueft === true, 'geplante Medien auf den Auftragszielen geprüft', auftrag.satz);
+      pruefe(/Nicht angeschlossen: Bandarchiv.*Keine vollständige Kartenprüfung.*Original behalten/.test(auftrag.satz), 'der Satz nennt das fehlende Ziel und beschränkt die Aussage auf den Medienplan', auftrag.satz);
       pruefe(
         auftrag.ziele.length === 2 && auftrag.ziele.every((z) => z.status === 'fertig' && z.geprueft === 5),
         'jedes angeschlossene Ziel ist einzeln nachgeprüft',
@@ -808,7 +808,7 @@ app.whenReady().then(async () => {
       };
     })()`);
     pruefe(nachher.auftraege === 1, 'der Auftrag steht in der Liste', String(nachher.auftraege));
-    pruefe(/kann formatiert werden/.test(nachher.satz), 'die Ansicht zeigt denselben Satz', nachher.satz);
+    pruefe(nachher.satz === auftrag?.satz, 'die Ansicht zeigt denselben begrenzten Prüfstatus', nachher.satz);
     await screenshot(win, '14-auftrag-fertig.png', '#auftragsListe');
 
     const schritteDanach = await imFenster(`(async () => {

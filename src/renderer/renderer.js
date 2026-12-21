@@ -143,7 +143,7 @@ function schritte() {
   const einBlockAn = Boolean(vorlage && vorlage.projekte.some((p) => config[p.key] && config[p.key].aktiv));
   const zieleGenug = zustand.ziele.length >= 2;
   const schonGesichert = Boolean(zustand.einstellungen.schonGesichert)
-    || (zustand.auftraege.alle || []).some((a) => a.formatieren);
+    || (zustand.auftraege.alle || []).some((a) => a.alleGeprueft);
 
   return [
     { text: 'Vorlage wählen und einen Block anhaken', erledigt: einBlockAn, ansicht: 'struktur' },

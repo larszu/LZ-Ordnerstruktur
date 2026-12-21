@@ -111,7 +111,7 @@ test('die Warteschlange sichert eine Karte wirklich auf zwei Platten', async (t)
 
   const auftrag = await fertig;
   assert.equal(auftrag.status, 'fertig');
-  assert.equal(auftrag.formatieren, true, 'erst jetzt darf die Karte formatiert werden');
+  assert.equal(auftrag.alleGeprueft, true, 'geplante Medien auf beiden Testzielen geprüft');
   for (const basis of [arbeit, archiv]) {
     const ordner = path.join(basis, '2026', '202606', '20260613');
     assert.equal(fs.readdirSync(ordner).length, 4, `${basis} hat alle vier Dateien`);

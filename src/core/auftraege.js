@@ -5,8 +5,8 @@
  *
  * Niemand will neben einem Fortschrittsbalken sitzen. Deshalb ist das Kopieren
  * hier ein Auftrag mit eigenem Leben: Er wandert in eine Warteschlange, läuft
- * weiter, wenn das Fenster zu ist, kopiert jede Karte auf alle Ziele und meldet
- * sich erst fertig, wenn **jedes** Ziel nachgeprüft ist.
+ * weiter, wenn das Fenster zu ist, kopiert die geplanten Medien auf die Ziele des Auftrags und meldet
+ * sich erst fertig, wenn jedes dieser Ziele nachgeprüft ist.
  *
  * Reines Modul: Das eigentliche Kopieren wird als Funktion hereingegeben
  * (`arbeite`). So lässt sich die Warteschlange ohne Karte und ohne Platte
@@ -47,7 +47,7 @@ function zielSatz(ziel) {
   };
 }
 
-/** Liegt die Karte vollständig auf allen Zielen? Nur dann darf sie gelöscht werden. */
+/** Sind die geplanten Medien an allen Zielen dieses Auftrags geprüft? */
 function alleGeprueft(auftrag) {
   if (!auftrag || auftrag.ziele.length === 0) return false;
   return auftrag.ziele.every((z) => z.status === STATUS.FERTIG && z.fehlend === 0);
@@ -59,34 +59,32 @@ function offeneZiele(auftrag) {
 }
 
 /**
- * Der Satz, der am Drehtag wirklich zählt. Keine Prozentzahl, sondern eine
- * Auskunft: darf die Karte formatiert werden oder nicht.
+ * Beschreibt den Kopierauftrag, nicht den Zustand der gesamten Quellkarte.
  * @param {object} auftrag
- * @returns {{text: string, art: 'warnung'|'erfolg'|'info'|'fehler', formatieren: boolean}}
+ * @returns {{text: string, art: 'warnung'|'erfolg'|'info'|'fehler'}}
  */
 function satzFuer(auftrag) {
-  if (!auftrag) return { text: '', art: 'info', formatieren: false };
+  if (!auftrag) return { text: '', art: 'info' };
   const name = auftrag.quelleName || 'Karte';
   const gesamt = auftrag.gesamt || 0;
   const offen = offeneZiele(auftrag);
   const namen = offen.map((z) => z.name).join(' und ');
 
   if (auftrag.status === STATUS.FEHLER) {
-    return { text: `${name}: ${auftrag.fehlerText || 'Sicherung fehlgeschlagen'} — nicht formatieren.`, art: 'fehler', formatieren: false };
+    return { text: `${name}: ${auftrag.fehlerText || 'Sicherung fehlgeschlagen'} — nicht formatieren.`, art: 'fehler' };
   }
   if (auftrag.status === STATUS.ABGEBROCHEN) {
     return {
       text: `${name}: abgebrochen. Was geprüft ist, bleibt gültig — ${namen ? `offen bleibt ${namen}` : 'alle Ziele sind durch'}. Nicht formatieren.`,
       art: 'warnung',
-      formatieren: false,
     };
   }
   if (alleGeprueft(auftrag)) {
     const zielNamen = auftrag.ziele.map((z) => z.name).join(' und ');
+    const ausgelassen = (auftrag.nichtAngeschlosseneZiele || []).join(' und ');
     return {
-      text: `${name}: ${gesamt} von ${gesamt} Dateien auf ${zielNamen} geprüft — die Karte kann formatiert werden.`,
+      text: `${name}: ${gesamt} von ${gesamt} geplanten Medien auf ${zielNamen} geprüft.${ausgelassen ? ` Nicht angeschlossen: ${ausgelassen}.` : ''} Keine vollständige Kartenprüfung. Original behalten.`,
       art: 'erfolg',
-      formatieren: true,
     };
   }
   if (auftrag.status === STATUS.LAEUFT) {
@@ -94,7 +92,6 @@ function satzFuer(auftrag) {
     return {
       text: `${name}: wird auf ${dran ? dran.name : namen} gesichert — nicht formatieren.`,
       art: 'warnung',
-      formatieren: false,
     };
   }
   // Nicht summieren: dieselbe Datei, die auf zwei Zielen fehlt, fehlt einmal.
@@ -103,7 +100,6 @@ function satzFuer(auftrag) {
   return {
     text: `${name}: ${fehlend} von ${gesamt} Dateien ${namen ? `noch nicht auf ${namen}` : 'noch nicht gesichert'} — nicht formatieren.`,
     art: 'warnung',
-    formatieren: false,
   };
 }
 
@@ -117,7 +113,7 @@ function kurzfassung(auftrag) {
     const fertig = auftrag.ziele.filter((z) => z.status === STATUS.FERTIG).length;
     return `${name} — ${dran ? dran.name : '…'} (${fertig + 1}/${auftrag.ziele.length})`;
   }
-  if (auftrag.status === STATUS.FERTIG) return `${name} — gesichert und geprüft`;
+  if (auftrag.status === STATUS.FERTIG) return `${name} — geplante Medien geprüft`;
   if (auftrag.status === STATUS.ABGEBROCHEN) return `${name} — abgebrochen`;
   return `${name} — Fehler`;
 }
@@ -146,7 +142,7 @@ class Warteschlange {
   }
 
   /** Stellt einen Auftrag ein und startet die Abarbeitung, falls sie ruht. */
-  stelleEin({ quelle, quelleName, ziele = [], plan = [], methode = 'zeitgroesse', metadatenWunsch = {}, schema = '', notiz = '' } = {}) {
+  stelleEin({ quelle, quelleName, ziele = [], nichtAngeschlosseneZiele = [], plan = [], methode = 'zeitgroesse', metadatenWunsch = {}, schema = '', notiz = '' } = {}) {
     const auftrag = {
       id: neueId(),
       quelle,
@@ -158,6 +154,7 @@ class Warteschlange {
       plan,
       gesamt: plan.length,
       ziele: ziele.map(zielSatz),
+      nichtAngeschlosseneZiele: [...nichtAngeschlosseneZiele],
       status: STATUS.WARTET,
       fehlerText: '',
       abbruch: false,
@@ -215,7 +212,6 @@ class Warteschlange {
       alleGeprueft: alleGeprueft(auftrag),
       satz: satz.text,
       satzArt: satz.art,
-      formatieren: satz.formatieren,
       kurz: kurzfassung(auftrag),
       ziele: auftrag.ziele.map((z) => ({ ...z, rolleLabel: rolleLabel(z.rolle) })),
     };
@@ -229,7 +225,7 @@ class Warteschlange {
       aktiv: alle.filter((a) => a.status === STATUS.LAEUFT || a.status === STATUS.WARTET),
       erledigt: alle.filter((a) => ENDZUSTAENDE.has(a.status)),
       alle,
-      offeneKarten: alle.filter((a) => !a.formatieren && a.status !== STATUS.FEHLER).length,
+      offeneKarten: alle.filter((a) => !a.alleGeprueft && a.status !== STATUS.FEHLER).length,
     };
   }
 

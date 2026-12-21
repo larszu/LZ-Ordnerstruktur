@@ -514,7 +514,7 @@ Jedes Ziel ist ein Laufwerk oder Ordner mit **Namen und Rolle**:
 | Rolle | Wofür |
 | --- | --- |
 | **Arbeitslaufwerk** | Hier wird geschnitten — die erste Kopie. |
-| **Sicherung** | Die zweite Kopie. Erst wenn sie steht, darf die Karte gelöscht werden. |
+| **Sicherung** | Ziel für eine weitere Kopie auf einem eigenen Datenträger. |
 | **Archiv** | Langfristige Ablage, oft erst später angeschlossen. |
 
 Die App listet alle angeschlossenen Laufwerke mit freiem Platz; ein Klick macht
@@ -525,11 +525,11 @@ danach. Höchstens sechs Ziele werden verwaltet.
 ### Was beim Einstecken passiert
 
 1. Die Karte wird erkannt (an ihrem `DCIM`-Ordner), ein kleines Fenster geht auf.
-2. Es zählt die Aufnahmen und prüft jedes angeschlossene Ziel: liegt die Datei
-   dort schon?
-3. Der Satz oben sagt das Ergebnis — **„148 von 148 Dateien sind noch nicht auf
-   T7 Shield und Archiv — nicht formatieren."** oder **„… geprüft — die Karte
-   kann formatiert werden."**
+2. Das Fenster vergleicht Datum und Größe der eingeplanten Medien mit den
+   angeschlossenen Zielen und zeigt abgezogene aktive Ziele an.
+3. Die Vorschau zeigt fehlende Dateien oder Übereinstimmungen. Sie prüft nicht
+   den Inhalt der Dateien oder die vollständige Karte und gibt sie nicht zum
+   Formatieren frei.
 4. Ein Klick stellt den Sicherungsauftrag ein. **Das Fenster darf danach zu.**
 
 Wer nicht gefragt werden will, stellt *Ohne Rückfrage sofort sichern* ein; wer
@@ -544,10 +544,11 @@ einzelner Datenträger lässt sich auch dauerhaft stummschalten.
   Ziel leer und das zweite bekäme nichts mehr.
 * **Nachgeprüft wird jedes Ziel einzeln**, nach dem Kopieren, über die
   Prüfsumme. Ein durchgelaufener Fortschrittsbalken ist kein Nachweis.
-* **Fertig heißt fertig.** Der Satz „die Karte kann formatiert werden" erscheint
-  erst, wenn *jedes* Ziel vollständig geprüft ist. Fehlt auf einem Ziel etwas
-  oder ist ein Fehler aufgetreten, bleibt die Karte gesperrt — und das geprüfte
-  Ziel bleibt trotzdem gültig.
+* **Geprüft ist nur der Medienplan.** Ein fertiger Auftrag bestätigt die
+  geplanten Medien auf den bearbeiteten Zielen, nicht die Vollständigkeit des
+  Datenträgers. Vor dem Wiederverwenden der Karte zwei vollständige Kopien auf
+  getrennten Datenträgern unabhängig prüfen. Nicht erkannte Dateien wie
+  manche Sidecars können außerhalb des Medienplans liegen.
 * **Abbrechen jederzeit** — die laufende Datei wird fertig geschrieben, dann
   hört der Lauf auf. Was schon geprüft ist, zählt weiterhin.
 * **Der Stand steht in der Menüleiste**, auch ohne offenes Fenster, und am Ende
@@ -672,7 +673,7 @@ Ansichten und prüft unter anderem:
   „nicht formatieren",
 * der Sicherungsauftrag läuft weiter, nachdem das Kartenfenster zu ist, legt
   jede Aufnahme auf beiden angeschlossenen Zielen ab, prüft jedes einzeln nach
-  und gibt die Karte erst danach frei,
+  und zeigt den geprüften Medienplan ohne Formatierfreigabe an,
 * Urheber, Stichwörter und das GPS-Häkchen überleben einen Neustart,
 * der Schalter für die Darstellung stellt auf Hell und Dunkel um und merkt sich
   die Wahl,
