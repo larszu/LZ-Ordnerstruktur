@@ -700,13 +700,13 @@ Ansichten und prüft unter anderem:
 * der Sicherungsauftrag läuft weiter, nachdem das Kartenfenster zu ist, legt
   jede Aufnahme auf beiden angeschlossenen Zielen ab, prüft jedes einzeln nach
   und gibt die Karte erst danach frei,
-* ein Update wird gesucht, geladen und geprüft, aber nicht installiert, solange
-  eine Sicherung läuft,
 * Urheber, Stichwörter und das GPS-Häkchen überleben einen Neustart,
 * der Schalter für die Darstellung stellt auf Hell und Dunkel um und merkt sich
   die Wahl,
 * die Liste „Erste Schritte" steht auf der Startseite und hakt sich durch die
   Arbeit selbst ab,
+* ein Update wird gesucht, geladen und geprüft, aber nicht installiert, solange
+  eine Sicherung läuft,
 * bei 1240, 900 und 620 px Fensterbreite scrollt die Seite nicht seitlich.
 
 Dabei entstehen die Screenshots in `docs/screenshots/`. Der Lauf endet mit

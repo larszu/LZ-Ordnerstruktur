@@ -50,6 +50,8 @@ function standard() {
     metadaten: { urheber: '', rechte: '', stichworte: '', gpsEntfernen: false },
     // Darstellung: 'auto' folgt dem System, sonst 'hell' oder 'dunkel'
     thema: 'auto',
+    // Beim Start nachsehen, ob es eine neue Version gibt. Geladen wird nie von allein.
+    updateSuche: true,
     // Sicherungsziele: wohin eine Karte kopiert wird, mit Rolle
     ziele: [],
     // Zentrale Projektnummer: Nummer beim Anlegen holen (Server siehe projektnummer.js)
@@ -69,8 +71,6 @@ function standard() {
     },
     // Womit eine Karte aus der Menüleiste gesichert wird (Schema und Auswahl)
     sicherung: { schema: 'datum', unterordner: '', umbenennen: false, methode: 'zeitgroesse' },
-    // Beim Start nachsehen, ob es eine neue Version gibt. Geladen wird nie von allein.
-    updateSuche: true,
     // Ist schon einmal eine Karte vollständig gesichert worden? Nur für die
     // Liste „Erste Schritte" auf der Startseite.
     schonGesichert: false,
