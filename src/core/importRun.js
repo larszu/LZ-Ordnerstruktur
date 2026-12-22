@@ -103,44 +103,53 @@ function auslassungen({ nichtErfasst = [], lesefehler = [], uebersprungen = [] }
   return out;
 }
 
-/** Liest zu jeder Datei Metadaten (falls ExifTool da ist) sowie das Änderungsdatum. */
-async function leseInfos(dateien, melde) {
-  const meta = {};
-  if (exif.vorhanden) {
-    const block = 1500;
-    for (let i = 0; i < dateien.length; i += block) {
-      Object.assign(meta, await exif.leseMetadaten(dateien.slice(i, i + block)));
-      melde && melde(`Aufnahmedaten: ${Math.min(i + block, dateien.length)} / ${dateien.length}`);
+/**
+ * Liest zu jeder Datei Metadaten (falls ExifTool da ist) sowie das Änderungsdatum.
+ * @param {Map<string, object>} [merker] Metadaten früherer Läufe. Eine Datei mit
+ *   gleicher Größe und Zeit wird nicht noch einmal gelesen.
+ */
+async function leseInfos(dateien, melde, merker = new Map()) {
+  const stand = new Map();
+  for (const p of dateien) {
+    try {
+      const st = fs.statSync(p);
+      stand.set(p, { mtime: st.mtime, marke: `${st.size}/${st.mtimeMs}` });
+    } catch (_) {
+      stand.set(p, { mtime: null, marke: '' }); // dann greift der Name oder es wird übersprungen
     }
   }
-  return dateien.map((p) => {
-    let mtime = null;
-    try {
-      mtime = fs.statSync(p).mtime;
-    } catch (_) {
-      // bleibt null – dann greift Name oder es wird übersprungen
+  if (exif.vorhanden) {
+    const offen = dateien.filter((p) => !stand.get(p).marke || (merker.get(p) || {}).marke !== stand.get(p).marke);
+    const block = 1500;
+    for (let i = 0; i < offen.length; i += block) {
+      const teil = offen.slice(i, i + block);
+      const meta = await exif.leseMetadaten(teil);
+      for (const p of teil) {
+        merker.set(p, { marke: stand.get(p).marke, exif: meta[exif.schluessel(path.resolve(p))] || meta[exif.schluessel(p)] || null });
+      }
+      melde && melde(`Aufnahmedaten: ${Math.min(i + block, offen.length)} / ${offen.length}`);
     }
-    return {
-      pfad: p,
-      name: path.basename(p),
-      exif: meta[exif.schluessel(path.resolve(p))] || meta[exif.schluessel(p)] || null,
-      mtime,
-      art: art(p),
-    };
-  });
+  }
+  return dateien.map((p) => ({
+    pfad: p,
+    name: path.basename(p),
+    exif: (merker.get(p) || {}).exif || null,
+    mtime: stand.get(p).mtime,
+    art: art(p),
+  }));
 }
 
 /**
  * Trockenlauf: sammelt, liest Metadaten und berechnet den Plan – verändert nichts.
  * @returns {Promise<object>} Rückgabe von buildImportPlan, ergänzt um `gefunden`
  */
-async function scanImport({ quelle, schema, ktx, config, melde }) {
+async function scanImport({ quelle, schema, ktx, config, melde, merker }) {
   const { medien: dateien, nichtErfasst, lesefehler } = await durchsuche(quelle);
   melde && melde(
     `${dateien.length} Dateien gefunden` +
     (exif.vorhanden ? ', lese Aufnahmedaten …' : ' (ohne ExifTool – Datum aus Name/Änderungsdatum)'),
   );
-  const infos = await leseInfos(dateien, melde);
+  const infos = await leseInfos(dateien, melde, merker);
   const ergebnis = buildImportPlan({ dateien: infos, schema, ktx, config });
   // Die gelesenen Metadaten mitgeben: daraus erkennt die App, welche Kameras
   // auf der Karte waren — auch die, die noch keiner Person zugeordnet sind.

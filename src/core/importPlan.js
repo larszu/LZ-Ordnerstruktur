@@ -8,6 +8,7 @@ const path = require('path');
 const { zielordnerFuerVorlage } = require('./structure');
 const { VORLAGE_SOLA } = require('./vorlagen');
 const kameras = require('./kameras');
+const drehtag = require('./drehtag');
 
 /** Wert für „Person automatisch aus der Kamera bestimmen". */
 const PERSON_AUTOMATISCH = '*auto*';
@@ -161,11 +162,27 @@ const SCHEMATA = [
       return { rel, zielName: ktx.umbenennen ? umbenannt(info.name, d) : info.name };
     },
   },
+  {
+    // Nur im Kartenfenster: Kunde, Name und Datum werden dort eingegeben.
+    key: 'drehtag',
+    intern: true,
+    vorbereiten({ ktx }) {
+      const dreh = drehtag.pruefe(ktx.drehtag);
+      return { jahr: dreh.datum.slice(0, 4), dreh, warnungen: [], fehler: dreh.fehler || null };
+    },
+    ziel(sctx, info, d, ktx) {
+      const kamera = kameras.anzeigename(ktx.kameras, info.exif);
+      return {
+        rel: drehtag.zielordner(sctx.dreh, { art: info.art, kamera }),
+        zielName: ktx.umbenennen ? umbenannt(info.name, d) : info.name,
+      };
+    },
+  },
 ];
 
 /** Schema-Liste für die Oberfläche – ohne die Funktionen. */
 function schemaListe() {
-  return SCHEMATA.map(({ key, label, beschreibung, braucht }) => ({ key, label, beschreibung, braucht }));
+  return SCHEMATA.filter((s) => !s.intern).map(({ key, label, beschreibung, braucht }) => ({ key, label, beschreibung, braucht }));
 }
 
 /**

@@ -15,6 +15,7 @@ const exif = require('../core/exif');
 const { vergleicheImport, runImport, scanImport, auslassungen, pruefeZiel, sichereAufZiel, VERGLEICH_METHODEN } = require('../core/importRun');
 const { schemaListe, PERSON_AUTOMATISCH } = require('../core/importPlan');
 const kameras = require('../core/kameras');
+const drehtage = require('../core/drehtag');
 const ziele = require('../core/ziele');
 const { listRemovable, listVolumes, volumeStand } = require('../core/devices');
 const { Warteschlange } = require('../core/auftraege');
@@ -893,13 +894,18 @@ function oeffneKartenfenster(pfad) {
 }
 
 /** Baut zu einer Karte den Plan und sagt, was auf welchem Ziel noch fehlt. */
-async function karteStand(pfad, { unterordner = '', umbenennen = false } = {}) {
+async function karteStand(pfad, { unterordner = '', umbenennen = false, drehtag = null } = {}) {
   const gespeichert = einstellungen.lade(userDir());
+  const dreh = drehtag && drehtage.pruefe(drehtag);
+  // Ohne Kunde und Namen steht der Ordner nicht fest: Gezählt wird trotzdem,
+  // und das Datum der Karte füllt das Feld.
+  const fertig = Boolean(dreh && !dreh.fehler);
   const geraet = listRemovable().find((g) => g.pfad === pfad);
   const scan = await scanImport({
     quelle: pfad,
-    schema: 'datum',
-    ktx: { umbenennen, unterordner },
+    schema: fertig ? 'drehtag' : 'datum',
+    ktx: fertig ? { umbenennen, drehtag: dreh, kameras: gespeichert.kameras } : { umbenennen, unterordner },
+    merker: kartenMerker(pfad),
     melde: (text) => {
       const w = kartenfenster.get(pfad);
       if (w && !w.isDestroyed()) w.webContents.send('karte:fortschritt', { pfad, text });
@@ -918,8 +924,16 @@ async function karteStand(pfad, { unterordner = '', umbenennen = false } = {}) {
     const p = await pruefeZiel({ plan: scan.plan, zielBasis: z.pfad, methode: 'zeitgroesse' });
     stand.push({ ...z, gesamt: p.gesamt, fehlend: p.fehlend, vorhanden: p.vorhanden });
   }
+  const bereit = ziele.einsatzbereit(liste);
+  const kunden = drehtage.sammleKunden(bereit.map((z) => z.pfad));
   return {
     ok: true,
+    offen: dreh ? dreh.fehler : '',
+    datum: drehtage.aeltestesDatum(scan.plan),
+    kunden,
+    schreibweise: dreh ? drehtage.andereSchreibweise(dreh.kunde, kunden) : '',
+    kameras: kameras.zaehleKameras(gespeichert.kameras, scan.metadaten),
+    baum: dreh && dreh.fehler ? { zeilen: [], weitere: 0 } : drehtage.baum(scan.plan, bereit),
     pfad,
     name: geraet ? geraet.name : path.basename(pfad),
     kamera: Boolean(geraet && geraet.kamera),
@@ -935,19 +949,31 @@ async function karteStand(pfad, { unterordner = '', umbenennen = false } = {}) {
   };
 }
 
+/** Metadaten der zuletzt gezeigten Karte, damit eine Eingabe nicht alles neu liest. */
+let letzteKarte = { pfad: '', merker: new Map() };
+
+function kartenMerker(pfad) {
+  if (letzteKarte.pfad !== pfad) letzteKarte = { pfad, merker: new Map() };
+  return letzteKarte.merker;
+}
+
 /** Stellt die Karte als Hintergrundauftrag ein. */
-async function sichereKarte({ pfad, unterordner = '', umbenennen = false, methode = 'zeitgroesse' }) {
+async function sichereKarte({ pfad, unterordner = '', umbenennen = false, methode = 'zeitgroesse', drehtag = null }) {
   const gespeichert = einstellungen.lade(userDir());
+  const dreh = drehtag && drehtage.pruefe(drehtag);
+  if (dreh && dreh.fehler) return { ok: false, fehler: dreh.fehler };
   const liste = ziele.mitStand(gespeichert.ziele, volumeStand);
   const bereit = ziele.einsatzbereit(liste);
   if (bereit.length === 0) {
     return { ok: false, fehler: ziele.pruefeAufstellung(liste).hinweis };
   }
-  const scan = await scanImport({ quelle: pfad, schema: 'datum', ktx: { umbenennen, unterordner } });
+  const schema = dreh ? 'drehtag' : 'datum';
+  const ktx = dreh ? { umbenennen, drehtag: dreh, kameras: gespeichert.kameras } : { umbenennen, unterordner };
+  const scan = await scanImport({ quelle: pfad, schema, ktx });
   if (scan.plan.length === 0) {
     return { ok: false, fehler: ['Keine erkannten Fotos oder Videos zum Kopieren.', ...auslassungen(scan), 'Original behalten.'].join(' ') };
   }
-  einstellungen.speichere(userDir(), { sicherung: { ...gespeichert.sicherung, unterordner, umbenennen, methode } });
+  einstellungen.speichere(userDir(), { sicherung: { ...gespeichert.sicherung, unterordner, umbenennen, methode, drehtag: dreh ? { kunde: dreh.kunde, name: dreh.name, datum: dreh.datum } : null } });
   const geraet = listRemovable().find((g) => g.pfad === pfad);
   const auftrag = warteschlange.stelleEin({
     quelle: pfad,
@@ -957,8 +983,8 @@ async function sichereKarte({ pfad, unterordner = '', umbenennen = false, method
     hinweise: [...auslassungen(scan), ...ziele.gemeinsameDatentraeger(bereit, volumeStand(pfad).datentraeger)],
     plan: scan.plan,
     methode,
-    schema: 'datum',
-    notiz: unterordner,
+    schema,
+    notiz: dreh ? `${dreh.kunde} — ${dreh.name}` : unterordner,
   });
   return { ok: true, auftrag, zieleAnzahl: bereit.length };
 }
@@ -1025,10 +1051,10 @@ ipcMain.handle('wache:setzen', (_e, aenderungen) => {
 
 // --- IPC: Karte und Aufträge -----------------------------------------------
 
-ipcMain.handle('karte:stand', async (_e, { pfad, unterordner, umbenennen }) => {
+ipcMain.handle('karte:stand', async (_e, { pfad, unterordner, umbenennen, drehtag }) => {
   if (!pfad) return { ok: false, fehler: 'Keine Karte angegeben.' };
   try {
-    return await karteStand(pfad, { unterordner, umbenennen });
+    return await karteStand(pfad, { unterordner, umbenennen, drehtag });
   } catch (err) {
     return { ok: false, fehler: String(err.message || err) };
   }
@@ -1045,6 +1071,14 @@ ipcMain.handle('karte:sichern', async (_e, daten) => {
   } catch (err) {
     return { ok: false, fehler: String(err.message || err) };
   }
+});
+
+/** Eine Kamera einmal benennen — danach ist sie an der Seriennummer bekannt. */
+ipcMain.handle('kamera:benennen', (_e, daten) => {
+  const liste = kameras.benenneKamera(einstellungen.lade(userDir()).kameras, daten);
+  einstellungen.speichere(userDir(), { kameras: liste });
+  if (fenster && !fenster.isDestroyed()) fenster.webContents.send('kameras:geaendert', liste);
+  return { ok: true };
 });
 
 ipcMain.handle('karte:ignorieren', (_e, { pfad, dauerhaft }) => {

@@ -70,6 +70,8 @@ const brücke = {
   laufwerkeListe: () => ipcRenderer.invoke('laufwerke:liste'),
   karteStand: (daten) => ipcRenderer.invoke('karte:stand', daten),
   karteSichern: (daten) => ipcRenderer.invoke('karte:sichern', daten),
+  aufGeaenderteKameras: (handler) => ipcRenderer.on('kameras:geaendert', (_e, d) => handler(d)),
+  kameraBenennen: (daten) => ipcRenderer.invoke('kamera:benennen', daten),
   karteIgnorieren: (daten) => ipcRenderer.invoke('karte:ignorieren', daten),
   karteOeffnen: (pfad) => ipcRenderer.invoke('karte:oeffnen', pfad),
   auftraegeStand: () => ipcRenderer.invoke('auftraege:stand'),

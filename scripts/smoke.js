@@ -821,6 +821,73 @@ app.whenReady().then(async () => {
     pruefe(nachher.satz === auftrag?.satz, 'die Ansicht zeigt denselben begrenzten Prüfstatus', nachher.satz);
     await screenshot(win, '14-auftrag-fertig.png', '#auftragsListe');
 
+    console.log('\n· Drehtag anlegen');
+    fs.mkdirSync(path.join(archivLaufwerk, '2025', 'Müller Bau'), { recursive: true });
+    await imFenster(`lz.karteOeffnen(${JSON.stringify(karte)})`);
+    await warten(1500);
+    const drehWin = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('karte.html'));
+    pruefe(Boolean(drehWin), 'das Kartenfenster geht ein zweites Mal auf');
+    if (drehWin) {
+      const imDreh = (js) => drehWin.webContents.executeJavaScript(js, true);
+      const ruhe = `for (let i = 0; i < 100 && (zustand.laeuft || zustand.nochmal); i += 1) await new Promise((r) => setTimeout(r, 100));`;
+      const dreh = await imDreh(`(async () => {
+        const setze = (id, wert) => {
+          document.getElementById(id).value = wert;
+          document.getElementById(id).dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        ${ruhe}
+        document.getElementById('ablageDrehtag').click();
+        ${ruhe}
+        const leer = { satz: document.getElementById('satz').textContent, gesperrt: document.getElementById('btnSichern').disabled };
+        // Zwei Eingaben kurz nacheinander: Die zweite fällt mitten ins Lesen.
+        setze('kunde', 'Mueller Bau');
+        setze('drehName', 'Imagefilm');
+        ${ruhe}
+        const hinweis = document.getElementById('schreibweiseText').textContent;
+        document.getElementById('btnSchreibweise').click();
+        ${ruhe}
+        return {
+          leer,
+          hinweis,
+          datum: document.getElementById('drehDatum').value,
+          herkunft: document.getElementById('datumHerkunft').textContent,
+          vorschlaege: [...document.querySelectorAll('#kundenListe option')].map((o) => o.value + ' · ' + o.label),
+          baum: [...document.querySelectorAll('#baum .baumzeile')].map((li) => [...li.children].map((s) => s.textContent).join(' ')),
+          breit: document.documentElement.scrollWidth <= window.innerWidth + 1,
+        };
+      })()`);
+      pruefe(dreh.leer.gesperrt && /Kunde, Name des Drehs/.test(dreh.leer.satz), 'ohne Kunde und Namen lässt sich nicht sichern', dreh.leer.satz);
+      pruefe(dreh.datum === '2026-10-22' && /von der Karte/.test(dreh.herkunft), 'das Datum kommt von der Karte', `${dreh.datum} ${dreh.herkunft}`);
+      pruefe(dreh.vorschlaege.join() === 'Müller Bau · 2025', 'der Kunde steht mit Jahr in der Vorschlagsliste', dreh.vorschlaege.join());
+      pruefe(/„Müller Bau“/.test(dreh.hinweis), 'die zweite Schreibweise fällt auf', dreh.hinweis);
+      pruefe(
+        dreh.baum.join(' / ') === '2026 / Müller Bau neu / 20261022_Imagefilm neu / Foto neu 5 Dateien',
+        'der Baum zeigt neue Ordner und die Dateizahl, leere Zweige fehlen',
+        dreh.baum.join(' / '),
+      );
+      pruefe(dreh.breit, 'das Kartenfenster scrollt nicht seitlich');
+      await screenshot(drehWin, '18-drehtag.png', '#ablageDatum');
+      await imDreh("document.getElementById('btnSichern').click()");
+      const zweiter = await imFenster(`(async () => {
+        for (let i = 0; i < 120; i += 1) {
+          const a = (await lz.auftraegeStand()).alle.find((x) => x.notiz === 'Müller Bau — Imagefilm');
+          if (a && a.status === 'fertig') return a;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        return null;
+      })()`);
+      pruefe(Boolean(zweiter), 'der Drehtag wird gesichert');
+      for (const basis of [arbeitsLaufwerk, archivLaufwerk]) {
+        const ordner = path.join(basis, '2026', 'Müller Bau', '20261022_Imagefilm');
+        const da = fs.existsSync(ordner) ? fs.readdirSync(ordner) : [];
+        pruefe(
+          da.join() === 'Foto' && fs.readdirSync(path.join(ordner, 'Foto')).length === 5,
+          `der Drehtag liegt auf ${path.basename(basis)}, ohne leere Ordner`,
+          da.join(),
+        );
+      }
+    }
+
     const schritteDanach = await imFenster(`(async () => {
       zeigeAnsicht('start');
       await new Promise((r) => setTimeout(r, 300));

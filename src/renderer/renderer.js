@@ -88,6 +88,12 @@ async function init() {
   });
 
   // Der Import meldet neu gesehene Kameras — dann die Liste auffrischen.
+  // Im Kartenfenster benannt — sonst schriebe diese Ansicht den alten Stand zurück.
+  lz.aufGeaenderteKameras((kameras) => {
+    zustand.kameras = kameras;
+    zustand.einstellungen = { ...zustand.einstellungen, kameras };
+    baueKameraListe();
+  });
   lz.aufNeueKameras((kameras) => {
     zustand.kameras = kameras;
     zustand.einstellungen = { ...zustand.einstellungen, kameras };
@@ -1592,6 +1598,11 @@ function baueKameraListe() {
     kWert.readOnly = true;
     kennung.append(kText, kWert);
 
+    const name = editorFeld('Name', kamera.name || '', (v) => {
+      kamera.name = v;
+      merkeKameras();
+    }, { platzhalter: kamera.modell || 'z. B. FX3 A' });
+
     const person = editorFeld('Gehört', kamera.person, (v) => {
       kamera.person = v;
       merkeKameras();
@@ -1625,7 +1636,7 @@ function baueKameraListe() {
 
     const zeile = document.createElement('div');
     zeile.className = 'editorzeile';
-    zeile.append(kennung, person, versatz, weg);
+    zeile.append(kennung, name, person, versatz, weg);
     ziel.appendChild(zeile);
   }
 }
