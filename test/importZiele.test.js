@@ -308,3 +308,13 @@ test('bei besetztem Namen legt ein weiterer Lauf keine weitere Kopie an', async 
   for (let i = 0; i < 3; i += 1) await sichereAufZiel({ plan, zielBasis: ziel });
   assert.equal(fs.readdirSync(ordner).length, 2);
 });
+
+test('liegt eine Aufnahme zweimal auf der Karte, meldet die Vorprüfung nach dem Sichern nichts Fehlendes', async (t) => {
+  const karte = serie(tempOrdner(t, 'karte-doppelt-'), ['AAA', 'AAA', 'BBB']);
+  const ziel = tempOrdner(t, 'ziel-doppelt-');
+  const { plan } = await planUmbenannt(karte);
+  const lauf = await sichereAufZiel({ plan, zielBasis: ziel });
+  assert.equal(lauf.fehlend, 0);
+  assert.deepEqual(inhalteIn(ziel), ['AAA', 'BBB']);
+  assert.equal((await pruefeZiel({ plan, zielBasis: ziel, methode: 'zeitgroesse' })).fehlend, 0);
+});

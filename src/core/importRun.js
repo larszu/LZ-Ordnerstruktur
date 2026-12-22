@@ -207,11 +207,19 @@ async function findeKopie(s, zielBasis, methode, { hash, belegt } = {}) {
   const direkt = zielPfad(zielBasis, s);
   const ext = path.extname(direkt);
   const stamm = direkt.slice(0, direkt.length - ext.length);
+  const vergeben = [];
   for (let n = 0; ; n += 1) {
     const kandidat = n === 0 ? direkt : `${stamm}_${n}${ext}`;
-    if (!fs.existsSync(kandidat)) return '';
-    if (!(belegt && belegt.has(kandidat)) && await sindGleich(s.von, kandidat, methode, hash)) return kandidat;
+    if (!fs.existsSync(kandidat)) break;
+    if (belegt && belegt.has(kandidat)) vergeben.push(kandidat);
+    else if (await sindGleich(s.von, kandidat, methode, hash)) return kandidat;
   }
+  // Liegt dieselbe Aufnahme zweimal auf der Karte, gibt es am Ziel nur eine
+  // Kopie für beide. Ob es dieselbe ist, sagt hier nur der Inhalt.
+  for (const kandidat of vergeben) {
+    if (await sindGleich(s.von, kandidat, 'inhalt', hash)) return kandidat;
+  }
+  return '';
 }
 
 /**
@@ -415,7 +423,8 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
  *
  * Eine Quelldatei, die nicht mehr die aus dem Plan ist, zählt als fehlend. Beim
  * schnellen Vergleich steht jede Zieldatei nur für eine Quelldatei: Serienbilder
- * derselben Sekunde sind nach Datum und Größe nicht zu unterscheiden.
+ * derselben Sekunde sind nach Datum und Größe nicht zu unterscheiden. Für eine
+ * zweite Quelldatei zählt sie nur bei gleichem Inhalt.
  *
  * @param {object} args
  * @param {object[]} args.plan
