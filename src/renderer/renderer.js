@@ -91,6 +91,12 @@ async function init() {
   });
 
   // Der Import meldet neu gesehene Kameras — dann die Liste auffrischen.
+  // Im Kartenfenster benannt — sonst schriebe diese Ansicht den alten Stand zurück.
+  lz.aufGeaenderteKameras((kameras) => {
+    zustand.kameras = kameras;
+    zustand.einstellungen = { ...zustand.einstellungen, kameras };
+    baueKameraListe();
+  });
   lz.aufNeueKameras((kameras) => {
     zustand.kameras = kameras;
     zustand.einstellungen = { ...zustand.einstellungen, kameras };
@@ -146,7 +152,7 @@ function schritte() {
   const einBlockAn = Boolean(vorlage && vorlage.projekte.some((p) => config[p.key] && config[p.key].aktiv));
   const zieleGenug = zustand.ziele.length >= 2;
   const schonGesichert = Boolean(zustand.einstellungen.schonGesichert)
-    || (zustand.auftraege.alle || []).some((a) => a.formatieren);
+    || (zustand.auftraege.alle || []).some((a) => a.alleGeprueft);
 
   return [
     { text: 'Vorlage wählen und einen Block anhaken', erledigt: einBlockAn, ansicht: 'struktur' },
@@ -1527,6 +1533,17 @@ function zeigeAuftraege() {
     satz.textContent = a.satz;
     box.appendChild(satz);
 
+    if ((a.hinweise || []).length > 0) {
+      const auslassungen = document.createElement('ul');
+      auslassungen.className = 'auslassungen';
+      for (const hinweis of a.hinweise) {
+        const li = document.createElement('li');
+        li.textContent = hinweis;
+        auslassungen.appendChild(li);
+      }
+      box.appendChild(auslassungen);
+    }
+
     if (a.text) {
       const text = document.createElement('p');
       text.className = 'hinweis';
@@ -1620,6 +1637,11 @@ function baueKameraListe() {
     kWert.readOnly = true;
     kennung.append(kText, kWert);
 
+    const name = editorFeld('Name', kamera.name || '', (v) => {
+      kamera.name = v;
+      merkeKameras();
+    }, { platzhalter: kamera.modell || 'z. B. FX3 A' });
+
     const person = editorFeld('Gehört', kamera.person, (v) => {
       kamera.person = v;
       merkeKameras();
@@ -1653,7 +1675,7 @@ function baueKameraListe() {
 
     const zeile = document.createElement('div');
     zeile.className = 'editorzeile';
-    zeile.append(kennung, person, versatz, weg);
+    zeile.append(kennung, name, person, versatz, weg);
     ziel.appendChild(zeile);
   }
 }

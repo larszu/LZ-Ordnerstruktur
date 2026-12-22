@@ -12,8 +12,8 @@ nach). Es
 * **liest Fotos und Videos von Kamera oder SD-Karte ein** — vergleichen,
   dann nur das Fehlende kopieren,
 * **sichert Speicherkarten auf mehrere Ziele** — im Hintergrund, über das
-  Symbol in der Menüleiste, und sagt erst dann, dass die Karte gelöscht werden
-  darf, wenn jedes Ziel nachgeprüft ist,
+  Symbol in der Menüleiste, prüft jede Kopie über die Prüfsumme nach und nennt,
+  was auf der Karte liegt, aber nicht mitkopiert wurde,
 * **sortiert vorhandene Dateien ein** — Fotos nach Aufnahmedatum, Dokumente
   nach Inhalt,
 * **räumt auf** — doppelte Dateien, Album-Cover, App-Icons, leere Dateien.
@@ -55,6 +55,22 @@ Steckt eine Karte, meldet sich die App **von selbst** — mit dem einen Satz, au
 den es am Drehtag ankommt:
 
 <img src="docs/screenshots/13-karte-gesteckt.png" alt="Karte gesteckt" width="420">
+
+Mit **Drehtag für einen Kunden** legt dasselbe Fenster die Ordner gleich mit an:
+
+<img src="docs/screenshots/18-drehtag.png" alt="Drehtag für einen Kunden anlegen" width="420">
+
+* **Kunde** schlägt vor, wer auf den Zielen schon einen Ordner hat, mit den
+  Jahren daneben. „Mueller" und „Müller" erkennt die App als denselben Namen.
+* **Datum** ist das älteste Aufnahmedatum auf der Karte, nicht die Systemuhr.
+  Es lässt sich ändern.
+* **Kamera** wird an der Seriennummer erkannt. Einmal benannt, heißt ihr Ordner
+  immer so; ohne Namen gilt das Modell.
+* **Der Baum** zeigt vor dem Kopieren, was wohin kommt und welche Ordner neu
+  sind. Leere Ordner entstehen nicht.
+
+So liegt es danach: `2026/Müller Bau/20261022_Imagefilm/Video/FX3/C0001.MP4`.
+Bei der zweiten Karte desselben Tages stehen Kunde und Name schon da.
 
 Die Bilder entstehen beim Headless-Durchlauf (`npm run smoke`) und sind damit immer
 der tatsächliche Stand der App.
@@ -519,7 +535,9 @@ anzufassen.
 Es gelten dieselben Sicherheitsprinzipien wie überall, plus:
 
 * **Kopieren statt Verschieben** ist die Voreinstellung — die Speicherkarte bleibt
-  unangetastet. Verschieben ist ein bewusstes Häkchen.
+  unangetastet. Verschieben ist ein bewusstes Häkchen; auf einen anderen
+  Datenträger wird das Original erst gelöscht, wenn die Prüfsumme der Kopie
+  stimmt.
 * **Wiederholbar** — schon vorhandene Dateien (nach der gewählten
   Vergleichsmethode) werden beim zweiten Lauf übersprungen, nichts verdoppelt
   sich. Die Änderungszeit der Quelle bleibt erhalten, damit der Vergleich sie
@@ -530,7 +548,7 @@ lokale Zeit umgerechnet, damit sie im richtigen Tagesordner landen.
 
 ## Karten sichern: mehrere Ziele, im Hintergrund
 
-Am Drehtag gilt eine Regel: **zwei Kopien, bevor die Karte gelöscht wird.**
+Am Drehtag gilt eine Regel: **zwei Kopien auf getrennten Datenträgern.**
 Dafür gibt es die Ansicht *Sichern & Ziele* und das Symbol in der Menüleiste
 (macOS oben neben der Uhr, Windows im Infobereich).
 
@@ -541,7 +559,7 @@ Jedes Ziel ist ein Laufwerk oder Ordner mit **Namen und Rolle**:
 | Rolle | Wofür |
 | --- | --- |
 | **Arbeitslaufwerk** | Hier wird geschnitten — die erste Kopie. |
-| **Sicherung** | Die zweite Kopie. Erst wenn sie steht, darf die Karte gelöscht werden. |
+| **Sicherung** | Ziel für eine weitere Kopie auf einem eigenen Datenträger. |
 | **Archiv** | Langfristige Ablage, oft erst später angeschlossen. |
 
 Die App listet alle angeschlossenen Laufwerke mit freiem Platz; ein Klick macht
@@ -549,15 +567,22 @@ eins davon zum Ziel. Jedes Ziel zeigt, ob es gerade angeschlossen ist — eine
 Sicherungsplatte, die zu Hause liegt, fällt so auf, bevor kopiert wird und nicht
 danach. Höchstens sechs Ziele werden verwaltet.
 
+Liegen zwei Ziele auf demselben Laufwerk oder eines auf der Karte selbst, steht
+das als Hinweis dabei: Das zählt nicht als zweite Kopie. Erkannt wird es an der
+Kennung des Dateisystems; zwei Partitionen derselben Platte fallen nicht auf.
+
 ### Was beim Einstecken passiert
 
 1. Die Karte wird erkannt (an ihrem `DCIM`-Ordner), ein kleines Fenster geht auf.
-2. Es zählt die Aufnahmen und prüft jedes angeschlossene Ziel: liegt die Datei
-   dort schon?
-3. Der Satz oben sagt das Ergebnis — **„148 von 148 Dateien sind noch nicht auf
-   T7 Shield und Archiv — nicht formatieren."** oder **„… geprüft — die Karte
-   kann formatiert werden."**
-4. Ein Klick stellt den Sicherungsauftrag ein. **Das Fenster darf danach zu.**
+2. Das Fenster vergleicht Datum und Größe der eingeplanten Medien mit den
+   angeschlossenen Zielen und zeigt abgezogene aktive Ziele an.
+3. Die Vorschau zeigt fehlende Dateien oder Übereinstimmungen. Sie prüft nicht
+   den Inhalt der Dateien oder die vollständige Karte und gibt sie nicht zum
+   Formatieren frei.
+4. Darunter steht, **was nicht mitkommt**: Begleitdateien wie XML oder WAV,
+   Dateiformate, die die App nicht kennt, versteckte Dateien und Ordner, die
+   sich nicht lesen lassen.
+5. Ein Klick stellt den Sicherungsauftrag ein. **Das Fenster darf danach zu.**
 
 Wer nicht gefragt werden will, stellt *Ohne Rückfrage sofort sichern* ein; wer
 gar kein Symbol in der Menüleiste möchte, schaltet die Kartenwache ab. Ein
@@ -571,10 +596,13 @@ einzelner Datenträger lässt sich auch dauerhaft stummschalten.
   Ziel leer und das zweite bekäme nichts mehr.
 * **Nachgeprüft wird jedes Ziel einzeln**, nach dem Kopieren, über die
   Prüfsumme. Ein durchgelaufener Fortschrittsbalken ist kein Nachweis.
-* **Fertig heißt fertig.** Der Satz „die Karte kann formatiert werden" erscheint
-  erst, wenn *jedes* Ziel vollständig geprüft ist. Fehlt auf einem Ziel etwas
-  oder ist ein Fehler aufgetreten, bleibt die Karte gesperrt — und das geprüfte
-  Ziel bleibt trotzdem gültig.
+* **Geprüft ist nur der Medienplan.** Ein fertiger Auftrag bestätigt die
+  geplanten Medien auf den bearbeiteten Zielen, nicht die Vollständigkeit des
+  Datenträgers. Vor dem Wiederverwenden der Karte zwei vollständige Kopien auf
+  getrennten Datenträgern unabhängig prüfen. Was außerhalb des Medienplans
+  liegt, listet der Auftrag auf und bleibt dann gelb statt grün.
+* **Hält der schnelle Vergleich eine Datei für vorhanden, deren Inhalt abweicht**,
+  legt der Auftrag die richtige Fassung daneben und prüft erneut.
 * **Abbrechen jederzeit** — die laufende Datei wird fertig geschrieben, dann
   hört der Lauf auf. Was schon geprüft ist, zählt weiterhin.
 * **Der Stand steht in der Menüleiste**, auch ohne offenes Fenster, und am Ende
@@ -699,7 +727,9 @@ Ansichten und prüft unter anderem:
   „nicht formatieren",
 * der Sicherungsauftrag läuft weiter, nachdem das Kartenfenster zu ist, legt
   jede Aufnahme auf beiden angeschlossenen Zielen ab, prüft jedes einzeln nach
-  und gibt die Karte erst danach frei,
+  und zeigt den geprüften Medienplan ohne Formatierfreigabe an,
+* ein Drehtag bekommt Datum und Ordner von der Karte und landet auf beiden
+  Zielen,
 * Urheber, Stichwörter und das GPS-Häkchen überleben einen Neustart,
 * der Schalter für die Darstellung stellt auf Hell und Dunkel um und merkt sich
   die Wahl,
@@ -733,7 +763,9 @@ src/core/       Plattformunabhängige Logik, ohne Electron-Abhängigkeit
                   alle eingehängten Laufwerke mit freiem Platz
   ziele.js        Sicherungsziele: Name, Rolle, Stand, Zwei-Kopien-Regel
   auftraege.js    Warteschlange der Sicherungsaufträge und der Satz am Ende
+  drehtag.js      Drehtag eines Kunden: Vorschläge, Datum, Ordner, Baumvorschau
   importPlan.js   ordnet Dateien anhand ihres Datums einem Zielschema zu
+  dateien.js      vergleicht und verschiebt Dateien, für Import und Einsortieren
   importRun.js    sammelt Medien, vergleicht (FreeFileSync-Art), setzt um
   update.js       Updates suchen, laden, prüfen
   lightroom.js    Preset-Pfade je Plattform, Kopieren und Anpassen

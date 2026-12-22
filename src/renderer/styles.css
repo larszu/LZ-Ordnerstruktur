@@ -1319,7 +1319,7 @@
 
   /* --- Sichern: Ziele, Aufträge, Kartenfenster --------------------------- */
 
-  /* Der Satz, auf den es am Drehtag ankommt: darf die Karte gelöscht werden? */
+  /* Der Satz, auf den es am Drehtag ankommt: was ist geprüft, was fehlt noch? */
   .satz {
     margin: 0 0 var(--space-3);
     padding: var(--space-4) var(--space-5);
@@ -1344,6 +1344,21 @@
   .satz-fehler {
     background: var(--error-soft);
     color: var(--error-text);
+  }
+
+  /* Was auf der Karte liegt, aber nicht mitgesichert wird. */
+  .auslassungen {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0 0 var(--space-3);
+    padding-left: var(--space-5);
+    color: var(--warn-text);
+    font-size: var(--fs-meta);
+    overflow-wrap: anywhere;
+  }
+
+  .auslassungen[hidden] {
+    display: none;
   }
 
   .zielkarte {
@@ -1418,6 +1433,27 @@
     color: var(--text-muted);
     font-size: var(--fs-meta);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Vorschau des Ordnerbaums im Kartenfenster */
+  .baumliste {
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-ui);
+  }
+
+  .baumzeile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    padding: 2px 0 2px calc(var(--tiefe, 0) * var(--space-4));
+  }
+
+  .baumzeile-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .auftraege {

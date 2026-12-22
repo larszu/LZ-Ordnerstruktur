@@ -95,3 +95,18 @@ test('lesbareGroesse schreibt deutsch und kommt mit Unbekanntem aus', () => {
   assert.equal(ziele.lesbareGroesse(237430083584), '221 GB');
   assert.equal(ziele.lesbareGroesse(null), '—');
 });
+
+test('zwei Ordner auf derselben Platte zählen als eine Kopie', () => {
+  const stand = (kennung) => (pfad) => ({ vorhanden: true, datentraeger: kennung[pfad], frei: 1, gesamt: 2 });
+  const liste = [{ pfad: '/a', name: 'A', rolle: 'arbeit' }, { pfad: '/b', name: 'B' }];
+
+  const gleich = ziele.mitStand(liste, stand({ '/a': 7, '/b': 7 }));
+  assert.match(ziele.pruefeAufstellung(gleich).hinweis, /2 Ziele bereit.*A und B liegen auf demselben Datenträger.*eine Kopie/);
+
+  const getrennt = ziele.mitStand(liste, stand({ '/a': 7, '/b': 8 }));
+  assert.equal(ziele.pruefeAufstellung(getrennt).hinweis, '2 Ziele bereit: A, B.');
+  assert.match(ziele.pruefeAufstellung(getrennt, 8).hinweis, /B liegt auf demselben Datenträger wie die Quelle/);
+
+  const unbekannt = ziele.mitStand(liste, () => ({ vorhanden: true, frei: null, gesamt: null }));
+  assert.deepEqual(ziele.gemeinsameDatentraeger(unbekannt), [], 'ohne Kennung wird nichts behauptet');
+});

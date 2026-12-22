@@ -70,7 +70,7 @@ function standard() {
       ignoriert: [],
     },
     // Womit eine Karte aus der Menüleiste gesichert wird (Schema und Auswahl)
-    sicherung: { schema: 'datum', unterordner: '', umbenennen: false, methode: 'zeitgroesse' },
+    sicherung: { schema: 'datum', unterordner: '', umbenennen: false, methode: 'zeitgroesse', drehtag: null },
     // Ist schon einmal eine Karte vollständig gesichert worden? Nur für die
     // Liste „Erste Schritte" auf der Startseite.
     schonGesichert: false,
