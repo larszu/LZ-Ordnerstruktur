@@ -19,6 +19,7 @@ const path = require('path');
 const crypto = require('crypto');
 const exif = require('./exif');
 const { pdfText } = require('./werkzeuge');
+const { verschiebe } = require('./importRun');
 const { normalisiereGruppen, gruppeFuer, UNSORTIERT } = require('./sachgruppen');
 
 const BILD = new Set(['.jpg', '.jpeg', '.png', '.heic', '.heif', '.gif', '.bmp', '.webp', '.dng', '.tif', '.tiff', '.arw', '.sr2', '.raf', '.cr2', '.cr3', '.nef', '.orf', '.rw2']);
@@ -131,15 +132,8 @@ async function bringeHin(quelle, ziel, { kopieren = false, setzeDatum = null } =
   if (kopieren) {
     await fsp.copyFile(quelle, ziel);
   } else {
-    await fsp.rename(quelle, ziel).catch(async (err) => {
-      // Über Plattengrenzen hinweg kann nicht umbenannt werden.
-      if (err.code === 'EXDEV') {
-        await fsp.copyFile(quelle, ziel);
-        await fsp.unlink(quelle);
-      } else {
-        throw err;
-      }
-    });
+    // Über Plattengrenzen erst nach geprüfter Kopie löschen.
+    await verschiebe(quelle, ziel);
   }
   if (setzeDatum && !Number.isNaN(setzeDatum.getTime())) {
     try {

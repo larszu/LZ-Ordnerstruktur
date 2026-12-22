@@ -254,6 +254,7 @@ async function sindGleich(quelle, ziel, methode = 'zeitgroesse') {
   return Math.abs(sq.mtimeMs - sz.mtimeMs) <= 2000;
 }
 
+/** Verschiebt eine Datei, auch über Plattengrenzen, ohne `ziel` zu überschreiben. */
 async function verschiebe(von, ziel) {
   await fsp.rename(von, ziel).catch(async (e) => {
     if (e.code === 'EXDEV') {
@@ -494,6 +495,7 @@ module.exports = {
   sichereAufZiel,
   freierName,
   sindGleich,
+  verschiebe,
   VERGLEICH_METHODEN,
   PROTOKOLL_ORDNER,
 };
