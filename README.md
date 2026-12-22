@@ -510,7 +510,9 @@ Finder/Explorer zu hantieren.
   **abweichend** ist (gleicher Zielname, anderer Inhalt → wird als Kopie
   angelegt). Die Vergleichsmethode ist wählbar, ebenfalls nach FreeFileSync-Art:
   *Datum & Größe* (schneller Standard), *Inhalt* (Byte für Byte per Prüfsumme)
-  oder *Nur Größe*.
+  oder *Nur Größe*. Heißt die Datei am Ziel anders als auf der Karte oder
+  bekommen mehrere Dateien denselben Zielnamen (Serienbilder einer Sekunde),
+  entscheidet immer der Inhalt.
 * **Kopieren** — nur das Fehlende wird geschrieben. Steckt man dieselbe Karte
   erneut an, meldet der Vergleich alles als „schon vorhanden".
 
@@ -601,6 +603,9 @@ einzelner Datenträger lässt sich auch dauerhaft stummschalten.
   Datenträgers. Vor dem Wiederverwenden der Karte zwei vollständige Kopien auf
   getrennten Datenträgern unabhängig prüfen. Was außerhalb des Medienplans
   liegt, listet der Auftrag auf und bleibt dann gelb statt grün.
+* **Karte getauscht?** Vor dem Kopieren und beim Prüfen muss jede Datei noch
+  Größe und Zeit aus dem Plan haben. Steckt inzwischen eine andere Karte mit
+  gleichen Datei- und Kartennamen, endet der Auftrag mit einem Fehler.
 * **Hält der schnelle Vergleich eine Datei für vorhanden, deren Inhalt abweicht**,
   legt der Auftrag die richtige Fassung daneben und prüft erneut.
 * **Abbrechen jederzeit** — die laufende Datei wird fertig geschrieben, dann

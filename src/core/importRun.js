@@ -15,7 +15,7 @@ const path = require('path');
 const exif = require('./exif');
 const metadaten = require('./metadaten');
 const { buildImportPlan } = require('./importPlan');
-const { sindGleich, verschiebe } = require('./dateien');
+const { sindGleich, hashMerker, verschiebe } = require('./dateien');
 
 // Vergleichsmethoden nach dem Vorbild von FreeFileSync: „Datum & Größe" ist der
 // schnelle Standard, „Inhalt" vergleicht Byte für Byte, „Größe" nur die Länge.
@@ -113,7 +113,7 @@ async function leseInfos(dateien, melde, merker = new Map()) {
   for (const p of dateien) {
     try {
       const st = fs.statSync(p);
-      stand.set(p, { mtime: st.mtime, marke: `${st.size}/${st.mtimeMs}` });
+      stand.set(p, { mtime: st.mtime, groesse: st.size, marke: `${st.size}/${st.mtimeMs}` });
     } catch (_) {
       stand.set(p, { mtime: null, marke: '' }); // dann greift der Name oder es wird übersprungen
     }
@@ -135,6 +135,7 @@ async function leseInfos(dateien, melde, merker = new Map()) {
     name: path.basename(p),
     exif: (merker.get(p) || {}).exif || null,
     mtime: stand.get(p).mtime,
+    groesse: stand.get(p).groesse,
     art: art(p),
   }));
 }
@@ -151,6 +152,12 @@ async function scanImport({ quelle, schema, ktx, config, melde, merker }) {
   );
   const infos = await leseInfos(dateien, melde, merker);
   const ergebnis = buildImportPlan({ dateien: infos, schema, ktx, config });
+  // Woran eine Quelldatei später wiedererkannt wird, siehe quelleGeaendert.
+  const jePfad = new Map(infos.map((i) => [i.pfad, i]));
+  for (const s of ergebnis.plan) {
+    const { groesse, mtime } = jePfad.get(s.von);
+    if (mtime) s.stand = { groesse, zeit: mtime.getTime() };
+  }
   // Die gelesenen Metadaten mitgeben: daraus erkennt die App, welche Kameras
   // auf der Karte waren — auch die, die noch keiner Person zugeordnet sind.
   return {
@@ -160,6 +167,51 @@ async function scanImport({ quelle, schema, ktx, config, melde, merker }) {
     lesefehler,
     metadaten: infos.map((i) => i.exif).filter(Boolean),
   };
+}
+
+/**
+ * Liegt unter dem Quellpfad noch die Datei aus dem Plan? Zwischen Aufstellung
+ * und Kopieren kann eine andere Karte mit gleichem Namen und gleichen
+ * Dateinamen gesteckt worden sein — dann stimmen nur noch die Pfade.
+ * Wirft, wenn die Datei fehlt.
+ */
+function quelleGeaendert(s) {
+  if (!s.stand) return false;
+  const st = fs.statSync(s.von);
+  return st.size !== s.stand.groesse || Math.abs(st.mtimeMs - s.stand.zeit) > 2000;
+}
+
+const zielPfad = (zielBasis, s) => path.join(zielBasis, ...s.zielRel.split('/'), s.zielName);
+
+/**
+ * Welche Vergleichsmethode gilt für welchen Planeintrag? Datum und Größe weisen
+ * eine Aufnahme nur zusammen mit ihrem Kameranamen aus. Nach dem Umbenennen
+ * heißen alle Bilder einer Sekunde gleich, und unkomprimierte RAWs sind auch
+ * gleich groß — dann entscheidet der Inhalt. Dasselbe gilt, wenn mehrere
+ * Quelldateien denselben Zielnamen bekommen.
+ */
+function methodeJeEintrag(plan, methode) {
+  const schluessel = (s) => `${s.zielRel}/${s.zielName}`.toLowerCase();
+  const anzahl = new Map();
+  for (const s of plan) anzahl.set(schluessel(s), (anzahl.get(schluessel(s)) || 0) + 1);
+  return (s) => (s.zielName !== path.basename(s.von) || anzahl.get(schluessel(s)) > 1 ? 'inhalt' : methode);
+}
+
+/**
+ * Sucht die Kopie einer Quelldatei am Ziel: unter dem Zielnamen und unter den
+ * durchnummerierten Varianten (`name_1.jpg`), auf die {@link freierName}
+ * ausweicht. Fehlt ein Name in der Reihe, ist sie zu Ende.
+ * @returns {Promise<string>} Pfad der Kopie oder ''
+ */
+async function findeKopie(s, zielBasis, methode, { hash, belegt } = {}) {
+  const direkt = zielPfad(zielBasis, s);
+  const ext = path.extname(direkt);
+  const stamm = direkt.slice(0, direkt.length - ext.length);
+  for (let n = 0; ; n += 1) {
+    const kandidat = n === 0 ? direkt : `${stamm}_${n}${ext}`;
+    if (!fs.existsSync(kandidat)) return '';
+    if (!(belegt && belegt.has(kandidat)) && await sindGleich(s.von, kandidat, methode, hash)) return kandidat;
+  }
 }
 
 /**
@@ -178,10 +230,13 @@ async function vergleicheImport({ quelle, zielBasis, schema, ktx, config, method
 
   if (zielBasis) {
     melde && melde('Vergleiche mit dem Zielordner …');
+    const methodeFuer = methodeJeEintrag(scan.plan, methode);
+    const hash = hashMerker();
     for (const s of scan.plan) {
-      const direkt = path.join(zielBasis, ...s.zielRel.split('/'), s.zielName);
       let kategorie = 'neu';
-      if (fs.existsSync(direkt)) kategorie = await sindGleich(s.von, direkt, methode) ? 'gleich' : 'anders';
+      if (fs.existsSync(zielPfad(zielBasis, s))) {
+        kategorie = await findeKopie(s, zielBasis, methodeFuer(s), { hash }) ? 'gleich' : 'anders';
+      }
       kategorien[kategorie] += 1;
       eintraege.push({
         name: path.basename(s.von),
@@ -261,6 +316,8 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
     return { erledigt: 0, uebersprungen: 0, abgebrochen: false, fehler: [{ von: '', grund: 'Kein Zielordner gewählt.' }], protokoll: '', modus };
   }
 
+  const methodeFuer = methodeJeEintrag(plan, methode);
+  const hash = hashMerker();
   for (const s of plan) {
     // Abbrechen wirkt zwischen zwei Dateien: die laufende wird fertig
     // geschrieben, danach hört der Lauf auf. So bleibt keine halbe Datei liegen.
@@ -271,8 +328,10 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
     }
     const zielOrdner = path.join(zielBasis, ...s.zielRel.split('/'));
     try {
-      const direkt = path.join(zielOrdner, s.zielName);
-      if (fs.existsSync(direkt) && await sindGleich(s.von, direkt, methode)) {
+      if (quelleGeaendert(s)) {
+        throw new Error('Die Quelle hat sich seit der Aufstellung geändert (andere Karte?) — nicht kopiert');
+      }
+      if (await findeKopie(s, zielBasis, methodeFuer(s), { hash })) {
         uebersprungen += 1;
         log.push(`schon vorhanden: ${s.von}`);
       } else {
@@ -354,8 +413,9 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
  * Prüft, welche Dateien eines Plans auf einem Ziel schon liegen — ohne etwas zu
  * verändern. Sie prüft nur Dateien des Plans, nicht die gesamte Quellkarte.
  *
- * Gesucht wird der direkte Zielname und die durchnummerierten Varianten
- * (`name_1.jpg`), weil {@link freierName} beim Kopieren so ausweicht.
+ * Eine Quelldatei, die nicht mehr die aus dem Plan ist, zählt als fehlend. Beim
+ * schnellen Vergleich steht jede Zieldatei nur für eine Quelldatei: Serienbilder
+ * derselben Sekunde sind nach Datum und Größe nicht zu unterscheiden.
  *
  * @param {object} args
  * @param {object[]} args.plan
@@ -372,24 +432,20 @@ async function pruefeZiel({ plan = [], zielBasis, methode = 'inhalt', melde, sol
     return { gesamt: plan.length, vorhanden: 0, fehlend: plan.length, offen: [...plan], fehlendeNamen: plan.slice(0, 40).map((s) => path.basename(s.von)) };
   }
   let i = 0;
+  const hash = hashMerker();
+  const belegt = methode === 'inhalt' ? null : new Set();
   for (const s of plan) {
     if (sollAbbrechen && sollAbbrechen()) break;
-    const ordner = path.join(zielBasis, ...s.zielRel.split('/'));
-    const ext = path.extname(s.zielName);
-    const stamm = path.basename(s.zielName, ext);
-    let gefunden = false;
-    for (let n = 0; n < 50; n += 1) {
-      const kandidat = path.join(ordner, n === 0 ? s.zielName : `${stamm}_${n}${ext}`);
-      // Fehlt schon der direkte Name, liegt die Datei gar nicht am Ziel —
-      // durchnummeriert wird nur, wenn der Name besetzt war.
-      if (!fs.existsSync(kandidat)) break;
-      if (await sindGleich(s.von, kandidat, methode)) {
-        gefunden = true;
-        break;
-      }
+    let kopie = '';
+    try {
+      if (!quelleGeaendert(s)) kopie = await findeKopie(s, zielBasis, methode, { hash, belegt });
+    } catch (_) {
+      // Quelle weg: nicht nachprüfbar, also offen.
     }
-    if (gefunden) vorhanden += 1;
-    else offen.push(s);
+    if (kopie) {
+      vorhanden += 1;
+      if (belegt) belegt.add(kopie);
+    } else offen.push(s);
     i += 1;
     if (i % 100 === 0) melde && melde(`geprüft: ${i} / ${plan.length}`);
   }

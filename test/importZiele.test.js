@@ -221,3 +221,90 @@ test('verschieben auf eine andere Platte löscht das Original nur nach geprüfte
   assert.equal(fs.existsSync(scan.plan[1].von), false, 'die geprüfte Datei ist verschoben');
   assert.equal(fs.readdirSync(path.join(ziel, ...scan.plan[0].zielRel.split('/'))).length, 1, 'die kaputte Kopie ist weg');
 });
+
+// --- Kartentausch und Serienbilder -------------------------------------------
+
+test('Kartentausch zwischen zwei Zielen wird nie als Erfolg gemeldet', async (t) => {
+  const karte = karteMit(tempOrdner(t, 'karte-tausch-'), 2);
+  const ssd = tempOrdner(t, 'ssd-');
+  const hdd = tempOrdner(t, 'hdd-');
+  const scan = await planVon(karte);
+  const auftrag = await new Promise((aufloesen) => {
+    const w = new Warteschlange({
+      arbeite: async (a, ziel) => {
+        const r = await sichereAufZiel({ plan: a.plan, zielBasis: ziel.pfad });
+        // Nach dem ersten Ziel: andere Karte, gleicher Name, gleiche Dateinamen.
+        for (const n of fs.readdirSync(path.join(karte, 'DCIM'))) fs.writeFileSync(path.join(karte, 'DCIM', n), 'von der zweiten Karte');
+        return r;
+      },
+      melde: (e) => { if (e.art === 'auftragFertig') aufloesen(e.stand.alle[0]); },
+    });
+    w.stelleEin({ quelle: karte, quelleName: 'Untitled', plan: scan.plan, ziele: [{ pfad: ssd, name: 'SSD' }, { pfad: hdd, name: 'HDD' }] });
+  });
+  assert.equal(auftrag.alleGeprueft, false);
+  assert.equal(auftrag.satzArt, 'fehler');
+  assert.match(auftrag.ziele[1].fehler[0].grund, /seit der Aufstellung geändert/);
+  assert.equal(fs.existsSync(path.join(hdd, '2026')), false, 'nichts von der fremden Karte kopiert');
+});
+
+test('eine getauschte Karte gilt auch dann nicht als geprüft, wenn ihre Dateien am Ziel liegen', async (t) => {
+  const karte = karteMit(tempOrdner(t, 'karte-tausch2-'), 1);
+  const ziel = tempOrdner(t, 'ziel-tausch2-');
+  const alt = await planVon(karte);
+  fs.writeFileSync(alt.plan[0].von, 'von der zweiten Karte');
+  await sichereAufZiel({ plan: (await planVon(karte)).plan, zielBasis: ziel });
+  const lauf = await sichereAufZiel({ plan: alt.plan, zielBasis: ziel });
+  assert.equal(lauf.fehlend, 1);
+  assert.equal(lauf.fehler.length, 1);
+});
+
+/** Drei gleich große Bilder derselben Sekunde, wie unkomprimierte RAWs einer Serie. */
+function serie(ordner, inhalte = ['AAA', 'BBB', 'CCC']) {
+  const zeit = new Date(2026, 5, 13, 10, 10, 10);
+  inhalte.forEach((inhalt, i) => {
+    const p = path.join(ordner, `DSC0000${i}.ARW`);
+    fs.writeFileSync(p, inhalt);
+    fs.utimesSync(p, zeit, zeit);
+  });
+  return ordner;
+}
+const planUmbenannt = (quelle) => scanImport({ quelle, schema: 'datum', ktx: { umbenennen: true } });
+const inhalteIn = (ziel) => {
+  const ordner = path.join(ziel, '2026', '202606', '20260613');
+  return fs.readdirSync(ordner).map((n) => fs.readFileSync(path.join(ordner, n), 'utf8')).sort();
+};
+
+test('Serienbilder derselben Sekunde kommen beim Import alle an, auch im zweiten Lauf', async (t) => {
+  const karte = serie(tempOrdner(t, 'serie-'));
+  const ziel = tempOrdner(t, 'ziel-serie-');
+  const { plan } = await planUmbenannt(karte);
+  let n = 0;
+  await runImport({ plan, zielBasis: ziel, sollAbbrechen: () => { n += 1; return n > 1; } });
+  assert.deepEqual(inhalteIn(ziel), ['AAA']);
+  assert.equal((await pruefeZiel({ plan, zielBasis: ziel, methode: 'zeitgroesse' })).fehlend, 2, 'die Vorprüfung im Kartenfenster zählt sie einzeln');
+
+  const zweiter = await runImport({ plan, zielBasis: ziel });
+  assert.equal(zweiter.erledigt, 2);
+  assert.deepEqual(inhalteIn(ziel), ['AAA', 'BBB', 'CCC']);
+  assert.equal((await pruefeZiel({ plan, zielBasis: ziel, methode: 'zeitgroesse' })).fehlend, 0);
+
+  const dritter = await runImport({ plan, zielBasis: ziel });
+  assert.equal(dritter.uebersprungen, 3);
+  assert.deepEqual(inhalteIn(ziel), ['AAA', 'BBB', 'CCC']);
+
+  // Zweite Kamera, dieselbe Sekunde, dieselbe Größe.
+  const kameraB = serie(tempOrdner(t, 'serie-b-'), ['DDD']);
+  await runImport({ plan: (await planUmbenannt(kameraB)).plan, zielBasis: ziel });
+  assert.deepEqual(inhalteIn(ziel), ['AAA', 'BBB', 'CCC', 'DDD']);
+});
+
+test('bei besetztem Namen legt ein weiterer Lauf keine weitere Kopie an', async (t) => {
+  const karte = karteMit(tempOrdner(t, 'karte-kollision-'), 1);
+  const ziel = tempOrdner(t, 'ziel-kollision-');
+  const { plan } = await planVon(karte);
+  const ordner = path.join(ziel, ...plan[0].zielRel.split('/'));
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(path.join(ordner, plan[0].zielName), 'Clip der ersten Karte');
+  for (let i = 0; i < 3; i += 1) await sichereAufZiel({ plan, zielBasis: ziel });
+  assert.equal(fs.readdirSync(ordner).length, 2);
+});
