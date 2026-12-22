@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, shell, Menu, Notification, nativeTheme } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, net, shell, Menu, Notification, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -26,6 +26,7 @@ const { SOLA_TAGE, MIN_TAGE, MAX_TAGE } = require('../core/dates');
 const { toJson, parseConfig, CONFIG_VERSION } = require('../core/config');
 const { STANDARD_GRUPPEN } = require('../core/sachgruppen');
 const nummern = require('../core/projektnummer');
+const { Updater, QUELLE } = require('../core/update');
 
 const IST_MAC = process.platform === 'darwin';
 
@@ -143,6 +144,14 @@ function buildMenu() {
       role: 'help',
       submenu: [
         {
+          label: 'Nach Updates suchen …',
+          click: () => {
+            zeigeFenster('hilfe');
+            updater().suche();
+          },
+        },
+        { type: 'separator' },
+        {
           label: 'Projekt auf GitHub',
           click: () => shell.openExternal('https://github.com/larszu/LZ-Ordnerstruktur'),
         },
@@ -160,6 +169,8 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   starteMenueleiste();
+  // Aus dem Quelltext gestartet gibt es nichts zu aktualisieren.
+  if (app.isPackaged && einstellungen.lade(userDir()).updateSuche) updater().suche();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -195,6 +206,21 @@ app.on('before-quit', (e) => {
 // ---------------------------------------------------------------------------
 // IPC – alles, was Datei- oder Dialogzugriff braucht, läuft hier im Hauptprozess.
 // ---------------------------------------------------------------------------
+
+/** Zahl der Vorgänge, die gerade Dateien anfassen. Solange > 0, wird nicht für ein Update beendet. */
+let dateiArbeit = 0;
+
+/** Wie `ipcMain.handle`, für Vorgänge, die kopieren, sortieren, umbenennen oder anlegen. */
+function handleArbeit(kanal, fn) {
+  ipcMain.handle(kanal, async (...args) => {
+    dateiArbeit += 1;
+    try {
+      return await fn(...args);
+    } finally {
+      dateiArbeit -= 1;
+    }
+  });
+}
 
 /** Holt die Vorlage zu einer Id – mitgeliefert oder selbst angelegt. */
 const holeVorlage = (id) => vorlagenStore.findeVorlage(userVorlagenDir(), id) || vorlagen.VORLAGE_SOLA;
@@ -254,12 +280,12 @@ ipcMain.handle('projekt:liste', async () => {
   return nummern.listeProjekte(zugang);
 });
 
-ipcMain.handle('projekt:nachtragen', async (_e, pfad) => {
+handleArbeit('projekt:nachtragen', async (_e, pfad) => {
   const zugang = await nummernZugang();
   return nummern.nachtragen(pfad, zugang);
 });
 
-ipcMain.handle('struktur:erstellen', async (_e, { zielPfad, config, vorlageId, nummer }) => {
+handleArbeit('struktur:erstellen', async (_e, { zielPfad, config, vorlageId, nummer }) => {
   const vorlage = holeVorlage(vorlageId);
   const aktiv = nutztNummer(vorlage);
   const zugang = aktiv ? await nummernZugang() : null;
@@ -475,6 +501,54 @@ ipcMain.handle('app:info', () => ({
   einstellungen: einstellungen.lade(userDir()),
 }));
 
+// --- Updates ------------------------------------------------------------------
+// Suchen, Laden und Installieren sind drei Schritte (core/update.js).
+
+let updaterInstanz = null;
+
+function updater() {
+  if (!updaterInstanz) {
+    // Der Headless-Durchlauf bringt sein eigenes Release mit; im gepackten
+    // Programm lässt sich die Quelle nicht umbiegen.
+    const probe = app.isPackaged ? '' : process.env.LZ_UPDATE_PROBE;
+    updaterInstanz = new Updater({
+      version: APP_VERSION,
+      system: probe ? { plattform: 'darwin', arch: 'arm64', portable: false } : {
+        plattform: process.platform,
+        arch: process.platform === 'darwin' && app.runningUnderARM64Translation ? 'arm64' : process.arch,
+        portable: Boolean(process.env.PORTABLE_EXECUTABLE_FILE),
+      },
+      ordner: probe ? userDir('downloads') : app.getPath('downloads'),
+      abruf: (url, optionen) => net.fetch(url, optionen),
+      quelle: probe ? { api: `${probe}/latest`, pakete: `${probe}/`, seite: probe } : QUELLE,
+      melde: (stand) => {
+        if (fenster && !fenster.isDestroyed()) fenster.webContents.send('update:stand', stand);
+      },
+    });
+  }
+  return updaterInstanz;
+}
+
+ipcMain.handle('update:stand', () => updater().stand());
+ipcMain.handle('update:suchen', () => updater().suche());
+ipcMain.handle('update:laden', () => updater().lade());
+ipcMain.handle('update:abbrechen', () => updater().abbrechen());
+
+/** Schritt 3: geprüftes Paket zeigen und die App beenden — nie mitten in einer Dateiarbeit. */
+ipcMain.handle('update:installieren', async () => {
+  const beschaeftigt = () => dateiArbeit > 0 || warteschlange.stand().aktiv.length > 0;
+  const warten = { ok: false, text: 'Es läuft noch ein Vorgang mit Dateien. Danach geht es weiter.' };
+  if (beschaeftigt()) return warten;
+  const paket = await updater().geprueftesPaket();
+  if (!paket) return { ok: false, text: '' };
+  // Während der Prüfung kann ein Auftrag dazugekommen sein.
+  if (beschaeftigt()) return warten;
+  shell.showItemInFolder(paket);
+  // Erst antworten, dann beenden.
+  setTimeout(() => app.quit(), 300);
+  return { ok: true, text: '' };
+});
+
 // ---------------------------------------------------------------------------
 // Sortieren und Aufräumen
 // ---------------------------------------------------------------------------
@@ -541,7 +615,7 @@ ipcMain.handle('sortieren:pruefen', async (_e, { aufgabe, quelle, optionen }) =>
   }
 });
 
-ipcMain.handle('sortieren:ausfuehren', async (_e, { aufgabe, inPapierkorb }) => {
+handleArbeit('sortieren:ausfuehren', async (_e, { aufgabe, inPapierkorb }) => {
   const gespeichert = letztePruefung[aufgabe];
   const fuehreAus = AUSFUEHRER[aufgabe];
   if (!gespeichert || !fuehreAus) return { ok: false, fehler: 'Bitte zuerst eine Vorschau erstellen.' };
@@ -679,7 +753,7 @@ ipcMain.handle('import:vergleichen', async (_e, { quelle, zielBasis, schema, ktx
   }
 });
 
-ipcMain.handle('import:kopieren', async (_e, { zielBasis, verschieben, methode, metadatenWunsch }) => {
+handleArbeit('import:kopieren', async (_e, { zielBasis, verschieben, methode, metadatenWunsch }) => {
   if (!letzterVergleich || letzterVergleich.plan.length === 0) {
     return { ok: false, fehler: 'Bitte zuerst vergleichen.' };
   }
@@ -1030,7 +1104,7 @@ ipcMain.handle('karte:stand', async (_e, { pfad, unterordner, umbenennen }) => {
   }
 });
 
-ipcMain.handle('karte:sichern', async (_e, daten) => {
+handleArbeit('karte:sichern', async (_e, daten) => {
   try {
     const r = await sichereKarte(daten || {});
     if (r.ok) {

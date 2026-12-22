@@ -57,6 +57,9 @@ async function init() {
 
   $('version').textContent = `v${info.version}`;
   $('optPapierkorb').checked = info.einstellungen.inPapierkorb !== false;
+  $('optUpdateSuche').checked = info.einstellungen.updateSuche !== false;
+  lz.aufUpdate(zeigeUpdate);
+  zeigeUpdate(await lz.updateStand());
   $('kuerzel').value = info.einstellungen.kuerzel || '';
   $('presetJahr').value = String(new Date().getFullYear()).slice(-2);
 
@@ -1388,6 +1391,42 @@ function baueZieleListe() {
   }
 }
 
+/** Der Abschnitt „Updates" und der Hinweis im Kopf. Jeder Stand hat höchstens eine Hauptaktion. */
+function zeigeUpdate(u) {
+  const neu = u.neu;
+  const paket = neu && neu.paket;
+  $('updateSatz').textContent = {
+    offen: `Version ${u.aktuell} ist installiert.`,
+    sucht: 'Suche nach einer neuen Version …',
+    aktuell: `Version ${u.aktuell} ist die neueste.`,
+    verfuegbar: neu ? `Version ${neu.version} ist verfügbar.` : '',
+    laedt: neu ? `Version ${neu.version} wird geladen … ${Math.floor(u.anteil * 100)} %` : '',
+    bereit: neu ? `Version ${neu.version} ist geladen und geprüft.` : '',
+    fehler: `Version ${u.aktuell} ist installiert.`,
+  }[u.stand];
+  $('updateInfo').textContent = neu ? [
+    `installiert ist ${u.aktuell}`,
+    neu.datum ? `erschienen am ${neu.datum.split('-').reverse().join('.')}` : '',
+    `Kanal ${u.kanal}`,
+    paket ? `${paket.name}, ${lesbar(paket.groesse)}` : 'kein Paket für dieses System',
+  ].filter(Boolean).join(' · ') : '';
+  $('updateNotizen').textContent = neu ? neu.notizen : '';
+  $('updateNotizen').hidden = !neu || !neu.notizen;
+  $('updateText').textContent = u.text || (u.stand === 'bereit' ? u.anleitung : '');
+  $('updateBalken').hidden = u.stand !== 'laedt';
+  $('updateBalken').firstElementChild.style.setProperty('--p', String(u.anteil));
+
+  $('btnUpdateSuchen').hidden = ['verfuegbar', 'laedt', 'bereit'].includes(u.stand);
+  $('btnUpdateSuchen').disabled = u.stand === 'sucht';
+  $('btnUpdateLaden').hidden = u.stand !== 'verfuegbar' || !paket;
+  $('btnUpdateAbbrechen').hidden = u.stand !== 'laedt';
+  $('btnUpdateInstallieren').hidden = u.stand !== 'bereit';
+  $('btnUpdateSeite').hidden = !neu;
+
+  $('btnUpdateHinweis').hidden = !neu;
+  $('btnUpdateHinweis').textContent = neu ? `Version ${neu.version} verfügbar` : '';
+}
+
 /** Bytes lesbar — dieselbe Schreibweise wie im Kern (ziele.js). */
 function lesbar(bytes) {
   if (bytes === null || bytes === undefined) return '—';
@@ -1834,12 +1873,24 @@ function baueVorgabenZeile(vorgabe) {
 function verdrahteHilfe() {
   $('optPapierkorb').addEventListener('change', () => merke({ inPapierkorb: $('optPapierkorb').checked }));
 
+  $('optUpdateSuche').addEventListener('change', () => merke({ updateSuche: $('optUpdateSuche').checked }));
+  $('btnUpdateHinweis').addEventListener('click', () => zeigeAnsicht('hilfe'));
+  $('btnUpdateSuchen').addEventListener('click', () => lz.updateSuchen());
+  $('btnUpdateLaden').addEventListener('click', () => lz.updateLaden());
+  $('btnUpdateAbbrechen').addEventListener('click', () => lz.updateAbbrechen());
+  $('btnUpdateInstallieren').addEventListener('click', async () => {
+    const antwort = await lz.updateInstallieren();
+    if (antwort.text) $('updateText').textContent = antwort.text;
+  });
+  $('btnUpdateSeite').addEventListener('click', async () => lz.linkOeffnen((await lz.updateStand()).seite));
+
   $('btnEinstellungenZurueck').addEventListener('click', async () => {
     zustand.einstellungen = await lz.einstellungenZuruecksetzen();
     zustand.gruppen = zustand.einstellungen.gruppen;
     zustand.aufraeumKategorien = zustand.einstellungen.aufraeumKategorien;
     zustand.pfad = '';
     zustand.kameras = zustand.einstellungen.kameras;
+    $('optUpdateSuche').checked = zustand.einstellungen.updateSuche !== false;
     baueGruppenListe();
     baueKategorien();
     baueKameraListe();

@@ -14,7 +14,8 @@
  * Beendet sich mit Code 1, sobald eine Prüfung fehlschlägt.
  */
 
-const { app, BrowserWindow } = require('electron');
+const crypto = require('crypto');
+const { app, BrowserWindow, shell } = require('electron');
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -194,6 +195,32 @@ const nummernServer = http.createServer((req, res) => {
     }
     return res.writeHead(404).end('{}');
   });
+});
+
+// Ein erfundenes Release, damit der Durchlauf ohne Internet läuft. Der dritte
+// Schritt zeigt sonst das Paket im Dateimanager und beendet die App.
+const PAKET = Buffer.alloc(2_000_000, 'LZ');
+const uebergeben = [];
+let beendet = 0;
+shell.showItemInFolder = (pfad) => uebergeben.push(pfad);
+app.quit = () => { beendet += 1; };
+const updateServer = http.createServer((req, res) => {
+  if (req.url !== '/latest') return res.end(PAKET);
+  const name = 'LZ-Ordnerstruktur-99.0.0-arm64.dmg';
+  return res.end(JSON.stringify({
+    tag_name: 'v99.0.0',
+    published_at: '2026-12-22T09:00:00Z',
+    body: '* Beispiel für eine Änderung',
+    assets: [{
+      name,
+      size: PAKET.length,
+      digest: `sha256:${crypto.createHash('sha256').update(PAKET).digest('hex')}`,
+      browser_download_url: `${process.env.LZ_UPDATE_PROBE}/${name}`,
+    }],
+  }));
+});
+updateServer.listen(0, '127.0.0.1', () => {
+  process.env.LZ_UPDATE_PROBE = `http://127.0.0.1:${updateServer.address().port}`;
 });
 
 app.whenReady().then(async () => {
@@ -700,6 +727,30 @@ app.whenReady().then(async () => {
     fs.mkdirSync(arbeitsLaufwerk, { recursive: true });
     fs.mkdirSync(archivLaufwerk, { recursive: true });
 
+    console.log('\n· Updates');
+    await geheZu('hilfe');
+    const updateBis = (stand) => imFenster(`(async () => {
+      for (let i = 0; i < 100 && (await lz.updateStand()).stand !== ${JSON.stringify(stand)}; i += 1) await new Promise((r) => setTimeout(r, 50));
+      return {
+        stand: (await lz.updateStand()).stand,
+        satz: document.getElementById('updateSatz').textContent,
+        info: document.getElementById('updateInfo').textContent,
+        knoepfe: [...document.querySelectorAll('#update button')].filter((b) => !b.hidden).map((b) => b.textContent),
+      };
+    })()`);
+    const updateVorher = await updateBis('offen');
+    pruefe(updateVorher.stand === 'offen', 'ohne Zutun wird nicht gesucht (aus dem Quelltext gestartet)', updateVorher.stand);
+    await imFenster("document.getElementById('btnUpdateSuchen').click()");
+    const gefunden = await updateBis('verfuegbar');
+    pruefe(/99\.0\.0 ist verfügbar/.test(gefunden.satz), 'die Suche findet die neue Version', gefunden.satz);
+    pruefe(/22\.12\.2026.*stabil.*arm64\.dmg/.test(gefunden.info), 'Datum, Kanal und Paket stehen vor dem Laden da', gefunden.info);
+    pruefe(!fs.existsSync(path.join(process.env.LZ_USER_DATA, 'downloads')), 'bis hierher ist nichts geladen');
+    await screenshot(win, '17-update.png', '#update');
+    await imFenster("document.getElementById('btnUpdateLaden').click()");
+    const geladen = await updateBis('bereit');
+    pruefe(/geladen und geprüft/.test(geladen.satz), 'nach Zustimmung wird geladen und geprüft', geladen.satz);
+    pruefe(uebergeben.length === 0 && beendet === 0, 'und noch nichts installiert');
+
     await geheZu('ziele');
     const zieleStand = await imFenster(`(async () => {
       await lz.zielHinzufuegen({ pfad: ${JSON.stringify(arbeitsLaufwerk)}, name: 'T7 Shield', rolle: 'arbeit' });
@@ -759,6 +810,8 @@ app.whenReady().then(async () => {
       await screenshot(karteWin, '13-karte-gesteckt.png');
 
       await imKarte("document.getElementById('btnSichern').click()");
+      const waehrend = await imFenster('lz.updateInstallieren()');
+      pruefe(waehrend.ok === false && beendet === 0, 'während einer Sicherung wird nicht für ein Update beendet', waehrend.text);
       // Der Auftrag läuft im Hauptprozess weiter — das Fenster darf dabei zugehen.
       await warten(600);
       const zu = !BrowserWindow.getAllWindows().some((w) => w.webContents.getURL().includes('karte.html'));
@@ -825,6 +878,14 @@ app.whenReady().then(async () => {
       `${schritteDanach.stand} — ${schritteDanach.erledigt} erledigt`,
     );
 
+    const danach = await imFenster('lz.updateInstallieren()');
+    await warten(500);
+    pruefe(
+      danach.ok && beendet === 1 && uebergeben.length === 1 && fs.readFileSync(uebergeben[0]).equals(PAKET),
+      'danach zeigt die App das geprüfte Paket und beendet sich',
+      `${danach.text} ${uebergeben.join(', ')}`,
+    );
+
     // Eine Aufnahme in Dunkel, damit beide Fassungen belegt sind.
     await imFenster(`(async () => {
       document.querySelector('.themen button[data-thema="dunkel"]').click();
@@ -869,5 +930,6 @@ app.whenReady().then(async () => {
 
   console.log(fehler.length === 0 ? '\nAlle Prüfungen bestanden.' : `\n${fehler.length} Prüfung(en) fehlgeschlagen.`);
   nummernServer.close();
+  updateServer.close();
   app.exit(fehler.length === 0 ? 0 : 1);
 });

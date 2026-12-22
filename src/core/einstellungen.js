@@ -69,6 +69,8 @@ function standard() {
     },
     // Womit eine Karte aus der Menüleiste gesichert wird (Schema und Auswahl)
     sicherung: { schema: 'datum', unterordner: '', umbenennen: false, methode: 'zeitgroesse' },
+    // Beim Start nachsehen, ob es eine neue Version gibt. Geladen wird nie von allein.
+    updateSuche: true,
     // Ist schon einmal eine Karte vollständig gesichert worden? Nur für die
     // Liste „Erste Schritte" auf der Startseite.
     schonGesichert: false,

@@ -3,7 +3,8 @@
 # LZ Ordnerstruktur
 
 Ein Werkzeug für Ordner und Dateien — **auf macOS und auf Windows**, ganz ohne
-Internet. Es
+Internet (nur die abschaltbare Suche nach neuen Versionen fragt bei GitHub
+nach). Es
 
 * **legt Ordnerstrukturen an** — nach einer Vorlage, die sich in der App frei
   ändern lässt: fürs Sola-Multimedia-Team genauso wie für eine Hochzeit, einen
@@ -76,7 +77,7 @@ Die App fasst Dateien an — deshalb gilt überall dasselbe:
   sofort auf, nicht erst Wochen später.
 * **Protokoll.** Jeder Lauf schreibt mit, was er getan hat — im Zielordner
   unter `_Sortier-Protokolle` bzw. `_Import-Protokolle`.
-* **Alles bleibt lokal.** Die App lädt nichts ins Internet.
+* **Alles bleibt lokal.** Die App lädt keine Dateien ins Internet.
 
 ## Installation
 
@@ -90,6 +91,32 @@ automatisch per GitHub Actions (`.github/workflows/release.yml`), sobald ein Tag
 | macOS (Intel) | `LZ-Ordnerstruktur-<version>-x64.dmg` |
 | Windows (Installer) | `LZ-Ordnerstruktur-<version>-x64-Setup.exe` |
 | Windows (ohne Installation) | `LZ-Ordnerstruktur-<version>-x64-portable.exe` |
+
+### Updates
+
+Unter *Hilfe & Einstellungen → Updates* (oder im Menü *Hilfe → Nach Updates
+suchen …*) geht es in drei Schritten, jeder braucht einen eigenen Klick:
+
+1. **Suchen** fragt GitHub nach der neuesten stabilen Version und zeigt
+   Version, Datum, Änderungen und das passende Paket. Beim Start geschieht das
+   von allein; das Häkchen *Beim Start nach einer neuen Version suchen* schaltet
+   es ab.
+2. **Herunterladen** legt das Paket in den Download-Ordner und vergleicht Größe
+   und SHA-256 mit den Angaben von GitHub. Passt etwas nicht oder reißt der
+   Download ab, wird die Datei verworfen.
+3. **App beenden und Paket zeigen** prüft das Paket noch einmal, zeigt es im
+   Finder bzw. Explorer und beendet die App. Installieren musst du selbst, weil
+   die Pakete kein Entwicklerzertifikat tragen. Solange kopiert, sortiert oder
+   angelegt wird, beendet sich die App nicht.
+
+Einstellungen und Vorlagen liegen getrennt vom Programm und bleiben erhalten.
+Ohne Internet läuft die App unverändert.
+
+Die Prüfsumme erkennt kaputte und unterwegs veränderte Downloads. Eine Signatur
+ersetzt sie nicht: Das Manifest mit eigenem Schlüssel steht noch aus
+([#29](../../issues/29)).
+
+<img src="docs/screenshots/17-update.png" alt="Der Abschnitt Updates mit einer gefundenen Version" width="640">
 
 ### Hinweis zur ersten Ausführung
 
@@ -673,6 +700,8 @@ Ansichten und prüft unter anderem:
 * der Sicherungsauftrag läuft weiter, nachdem das Kartenfenster zu ist, legt
   jede Aufnahme auf beiden angeschlossenen Zielen ab, prüft jedes einzeln nach
   und gibt die Karte erst danach frei,
+* ein Update wird gesucht, geladen und geprüft, aber nicht installiert, solange
+  eine Sicherung läuft,
 * Urheber, Stichwörter und das GPS-Häkchen überleben einen Neustart,
 * der Schalter für die Darstellung stellt auf Hell und Dunkel um und merkt sich
   die Wahl,
@@ -706,6 +735,7 @@ src/core/       Plattformunabhängige Logik, ohne Electron-Abhängigkeit
   auftraege.js    Warteschlange der Sicherungsaufträge und der Satz am Ende
   importPlan.js   ordnet Dateien anhand ihres Datums einem Zielschema zu
   importRun.js    sammelt Medien, vergleicht (FreeFileSync-Art), setzt um
+  update.js       Updates suchen, laden, prüfen
   lightroom.js    Preset-Pfade je Plattform, Kopieren und Anpassen
   presetStore.js  führt mitgelieferte und eigene Vorgaben zusammen
   config.js       JSON- und CSV-Format (Letzteres kompatibel zum Original)
