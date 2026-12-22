@@ -143,7 +143,7 @@ function schritte() {
   const einBlockAn = Boolean(vorlage && vorlage.projekte.some((p) => config[p.key] && config[p.key].aktiv));
   const zieleGenug = zustand.ziele.length >= 2;
   const schonGesichert = Boolean(zustand.einstellungen.schonGesichert)
-    || (zustand.auftraege.alle || []).some((a) => a.formatieren);
+    || (zustand.auftraege.alle || []).some((a) => a.alleGeprueft);
 
   return [
     { text: 'Vorlage wählen und einen Block anhaken', erledigt: einBlockAn, ansicht: 'struktur' },
@@ -1487,6 +1487,17 @@ function zeigeAuftraege() {
     satz.className = `satz satz-${a.satzArt}`;
     satz.textContent = a.satz;
     box.appendChild(satz);
+
+    if ((a.hinweise || []).length > 0) {
+      const auslassungen = document.createElement('ul');
+      auslassungen.className = 'auslassungen';
+      for (const hinweis of a.hinweise) {
+        const li = document.createElement('li');
+        li.textContent = hinweis;
+        auslassungen.appendChild(li);
+      }
+      box.appendChild(auslassungen);
+    }
 
     if (a.text) {
       const text = document.createElement('p');

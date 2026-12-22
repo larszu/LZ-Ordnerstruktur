@@ -12,7 +12,7 @@ const einstellungen = require('../core/einstellungen');
 const sortieren = require('../core/sortieren');
 const werkzeuge = require('../core/werkzeuge');
 const exif = require('../core/exif');
-const { vergleicheImport, runImport, scanImport, pruefeZiel, sichereAufZiel, VERGLEICH_METHODEN } = require('../core/importRun');
+const { vergleicheImport, runImport, scanImport, auslassungen, pruefeZiel, sichereAufZiel, VERGLEICH_METHODEN } = require('../core/importRun');
 const { schemaListe, PERSON_AUTOMATISCH } = require('../core/importPlan');
 const kameras = require('../core/kameras');
 const ziele = require('../core/ziele');
@@ -708,7 +708,8 @@ ipcMain.handle('import:kopieren', async (_e, { zielBasis, verschieben, methode, 
 // Sichern im Hintergrund: Menüleiste, Kartenwache, Warteschlange
 //
 // Eine gesteckte Karte soll von allein auffallen, auf alle eingerichteten Ziele
-// kopiert und erst dann freigegeben werden, wenn jedes Ziel nachgeprüft ist.
+// kopiert und je Ziel nachgeprüft werden. Freigegeben wird sie hier nie: geprüft
+// sind nur die geplanten Medien, nicht die ganze Karte.
 // Das Fenster darf dabei zu sein — gearbeitet wird hier im Hauptprozess.
 // ---------------------------------------------------------------------------
 
@@ -765,9 +766,9 @@ const warteschlange = new Warteschlange({
     sendeStand(ereignis.stand);
     if (ereignis.art === 'auftragFertig') {
       const auftrag = ereignis.stand.alle.find((a) => a.id === ereignis.auftragId);
-      if (auftrag) benachrichtige(auftrag.formatieren ? 'Karte gesichert' : 'Sicherung nicht vollständig', auftrag.satz);
+      if (auftrag) benachrichtige(auftrag.alleGeprueft ? 'Geplante Medien geprüft' : 'Sicherung nicht vollständig', [auftrag.satz, ...auftrag.hinweise].join(' '));
       // Für die Liste „Erste Schritte": einmal vollständig gesichert reicht.
-      if (auftrag && auftrag.formatieren && !einstellungen.lade(userDir()).schonGesichert) {
+      if (auftrag && auftrag.alleGeprueft && !einstellungen.lade(userDir()).schonGesichert) {
         einstellungen.speichere(userDir(), { schonGesichert: true });
       }
     }
@@ -905,7 +906,7 @@ async function karteStand(pfad, { unterordner = '', umbenennen = false } = {}) {
     },
   });
   const liste = ziele.mitStand(gespeichert.ziele, volumeStand);
-  const aufstellung = ziele.pruefeAufstellung(liste);
+  const aufstellung = ziele.pruefeAufstellung(liste, volumeStand(pfad).datentraeger);
   const stand = [];
   for (const z of liste) {
     if (!z.angeschlossen) {
@@ -926,6 +927,7 @@ async function karteStand(pfad, { unterordner = '', umbenennen = false } = {}) {
     geplant: scan.plan.length,
     uebersprungen: scan.uebersprungen.length,
     warnungen: scan.warnungen,
+    auslassungen: auslassungen(scan),
     hinweis: aufstellung.hinweis,
     ziele: stand,
     laufwerke: listVolumes(),
@@ -943,7 +945,7 @@ async function sichereKarte({ pfad, unterordner = '', umbenennen = false, method
   }
   const scan = await scanImport({ quelle: pfad, schema: 'datum', ktx: { umbenennen, unterordner } });
   if (scan.plan.length === 0) {
-    return { ok: false, fehler: 'Auf der Karte ist nichts zu sichern.' };
+    return { ok: false, fehler: ['Keine erkannten Fotos oder Videos zum Kopieren.', ...auslassungen(scan), 'Original behalten.'].join(' ') };
   }
   einstellungen.speichere(userDir(), { sicherung: { ...gespeichert.sicherung, unterordner, umbenennen, methode } });
   const geraet = listRemovable().find((g) => g.pfad === pfad);
@@ -951,6 +953,8 @@ async function sichereKarte({ pfad, unterordner = '', umbenennen = false, method
     quelle: pfad,
     quelleName: geraet ? geraet.name : path.basename(pfad),
     ziele: bereit.map((z) => ({ pfad: z.pfad, name: z.name, rolle: z.rolle })),
+    nichtAngeschlosseneZiele: liste.filter((z) => z.aktiv && !z.angeschlossen).map((z) => z.name),
+    hinweise: [...auslassungen(scan), ...ziele.gemeinsameDatentraeger(bereit, volumeStand(pfad).datentraeger)],
     plan: scan.plan,
     methode,
     schema: 'datum',

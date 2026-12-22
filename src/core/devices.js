@@ -182,17 +182,21 @@ function listVolumes() {
 /**
  * Stand eines einzelnen Pfades: ist er noch da, wie viel Platz ist frei.
  * Gebraucht für die Ziele — eine abgezogene Sicherungsplatte muss auffallen,
- * bevor kopiert wird.
+ * bevor kopiert wird. `datentraeger` ist die Kennung des Dateisystems: zwei
+ * Ordner mit derselben Kennung liegen auf demselben Laufwerk.
  */
 function volumeStand(pfad) {
-  if (!pfad) return { pfad: '', vorhanden: false, frei: null, gesamt: null };
+  if (!pfad) return { pfad: '', vorhanden: false, datentraeger: null, frei: null, gesamt: null };
   let vorhanden = false;
+  let datentraeger = null;
   try {
-    vorhanden = fs.statSync(pfad).isDirectory();
+    const s = fs.statSync(pfad);
+    vorhanden = s.isDirectory();
+    datentraeger = vorhanden && s.dev ? s.dev : null;
   } catch (_) {
     vorhanden = false;
   }
-  return { pfad, vorhanden, ...(vorhanden ? platzAuf(pfad) : { frei: null, gesamt: null }) };
+  return { pfad, vorhanden, datentraeger, ...(vorhanden ? platzAuf(pfad) : { frei: null, gesamt: null }) };
 }
 
 module.exports = { listRemovable, listVolumes, volumeStand, platzAuf, hatDcim };

@@ -12,10 +12,10 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const crypto = require('crypto');
 const exif = require('./exif');
 const metadaten = require('./metadaten');
 const { buildImportPlan } = require('./importPlan');
+const { sindGleich, verschiebe } = require('./dateien');
 
 // Vergleichsmethoden nach dem Vorbild von FreeFileSync: „Datum & Größe" ist der
 // schnelle Standard, „Inhalt" vergleicht Byte für Byte, „Größe" nur die Länge.
@@ -30,6 +30,10 @@ const VERGLEICH_METHODEN = [
 const PROTOKOLL_ORDNER = '_Import-Protokolle';
 const UEBERSPRINGEN_ORDNER = new Set([PROTOKOLL_ORDNER, '_LZ-Sortierer-Protokolle']);
 
+// Was Betriebssysteme von sich aus auf Datenträger legen. Es gehört nicht zur
+// Aufnahme und soll weder als „nicht erfasst" noch als Lesefehler auftauchen.
+const SYSTEMEINTRAG = /^(\._.*|\.DS_Store|\.Spotlight-V100|\.Trashes|\.Trash-.*|\.fseventsd|\.TemporaryItems|\.DocumentRevisions-V100|\.apdisk|\.VolumeIcon\.icns|\.metadata_never_index|System Volume Information|\$RECYCLE\.BIN|Thumbs\.db|desktop\.ini)$/i;
+
 const BILD = new Set(['.jpg', '.jpeg', '.png', '.heic', '.heif', '.gif', '.bmp', '.webp', '.dng', '.tif', '.tiff', '.arw', '.sr2', '.raf', '.cr2', '.cr3', '.nef', '.orf', '.rw2']);
 const VIDEO = new Set(['.mp4', '.mov', '.3gp', '.mkv', '.m4v', '.avi', '.mts', '.m2ts', '.wmv', '.mpg', '.mpeg', '.flv']);
 
@@ -41,30 +45,61 @@ function art(name) {
   return '';
 }
 
-/** Läuft rekursiv durch `wurzel` und liefert alle Foto-/Videodateien. */
-async function* medienUnter(wurzel) {
+/**
+ * Läuft rekursiv durch `wurzel` und teilt auf: Medien, die in den Plan kommen,
+ * und alles, was **nicht** mitkommt. Begleitdateien (XML, WAV, unbekannte
+ * Formate) und unlesbare Ordner dürfen nicht still verschwinden — sonst hält
+ * man eine Karte für gesichert, von der ein Teil fehlt.
+ * @returns {Promise<{medien: string[], nichtErfasst: string[], lesefehler: {pfad: string, grund: string}[]}>}
+ */
+async function durchsuche(wurzel, out = { medien: [], nichtErfasst: [], lesefehler: [] }) {
   let eintraege;
   try {
     eintraege = await fsp.readdir(wurzel, { withFileTypes: true });
-  } catch (_) {
-    return;
+  } catch (err) {
+    out.lesefehler.push({ pfad: wurzel, grund: err.code || err.message });
+    return out;
   }
   for (const e of eintraege) {
-    if (e.name.startsWith('.')) continue; // versteckte Dateien / .DS_Store
+    if (SYSTEMEINTRAG.test(e.name)) continue;
     const p = path.join(wurzel, e.name);
-    if (e.isDirectory()) {
-      if (UEBERSPRINGEN_ORDNER.has(e.name)) continue;
-      yield* medienUnter(p);
-    } else if (e.isFile() && art(e.name)) {
-      yield p;
-    }
+    if (e.isDirectory() && UEBERSPRINGEN_ORDNER.has(e.name)) continue;
+    // Versteckte Einträge und Verknüpfungen werden nicht verfolgt, aber gezählt.
+    if (e.name.startsWith('.')) out.nichtErfasst.push(p);
+    else if (e.isDirectory()) await durchsuche(p, out);
+    else if (e.isFile() && art(e.name)) out.medien.push(p);
+    else out.nichtErfasst.push(p);
   }
+  return out;
 }
 
 /** Sammelt alle Medien unter `quelle`. */
 async function sammleMedien(quelle) {
+  return (await durchsuche(quelle)).medien;
+}
+
+/** „3 Dateien (a.xml, b.wav, c.txt)" — höchstens drei Beispiele. */
+function mitBeispielen(anzahl, einzahl, mehrzahl, pfade) {
+  const namen = pfade.slice(0, 3).map((p) => path.basename(p) || p).join(', ');
+  return `${anzahl} ${anzahl === 1 ? einzahl : mehrzahl} (${namen}${anzahl > 3 ? ', …' : ''})`;
+}
+
+/**
+ * Was auf der Quelle liegt, aber nicht im Plan steht — als Sätze für
+ * Kartenfenster, Importfenster und Auftragsliste.
+ * @returns {string[]} leer, wenn der Plan alles abdeckt
+ */
+function auslassungen({ nichtErfasst = [], lesefehler = [], uebersprungen = [] } = {}) {
   const out = [];
-  for await (const p of medienUnter(quelle)) out.push(p);
+  if (lesefehler.length) {
+    out.push(`Nicht lesbar: ${mitBeispielen(lesefehler.length, 'Ordner', 'Ordner', lesefehler.map((l) => l.pfad))}. Der Inhalt fehlt in dieser Aufstellung.`);
+  }
+  if (nichtErfasst.length) {
+    out.push(`Nicht erfasst und nicht kopiert: ${mitBeispielen(nichtErfasst.length, 'weiterer Eintrag', 'weitere Einträge', nichtErfasst)}.`);
+  }
+  if (uebersprungen.length) {
+    out.push(`Nicht eingeplant: ${mitBeispielen(uebersprungen.length, 'Medium', 'Medien', uebersprungen.map((u) => u.von))} — ${uebersprungen[0].grund}.`);
+  }
   return out;
 }
 
@@ -100,7 +135,7 @@ async function leseInfos(dateien, melde) {
  * @returns {Promise<object>} Rückgabe von buildImportPlan, ergänzt um `gefunden`
  */
 async function scanImport({ quelle, schema, ktx, config, melde }) {
-  const dateien = await sammleMedien(quelle);
+  const { medien: dateien, nichtErfasst, lesefehler } = await durchsuche(quelle);
   melde && melde(
     `${dateien.length} Dateien gefunden` +
     (exif.vorhanden ? ', lese Aufnahmedaten …' : ' (ohne ExifTool – Datum aus Name/Änderungsdatum)'),
@@ -109,7 +144,13 @@ async function scanImport({ quelle, schema, ktx, config, melde }) {
   const ergebnis = buildImportPlan({ dateien: infos, schema, ktx, config });
   // Die gelesenen Metadaten mitgeben: daraus erkennt die App, welche Kameras
   // auf der Karte waren — auch die, die noch keiner Person zugeordnet sind.
-  return { ...ergebnis, gefunden: dateien.length, metadaten: infos.map((i) => i.exif).filter(Boolean) };
+  return {
+    ...ergebnis,
+    gefunden: dateien.length,
+    nichtErfasst,
+    lesefehler,
+    metadaten: infos.map((i) => i.exif).filter(Boolean),
+  };
 }
 
 /**
@@ -131,7 +172,7 @@ async function vergleicheImport({ quelle, zielBasis, schema, ktx, config, method
     for (const s of scan.plan) {
       const direkt = path.join(zielBasis, ...s.zielRel.split('/'), s.zielName);
       let kategorie = 'neu';
-      if (fs.existsSync(direkt)) kategorie = sindGleich(s.von, direkt, methode) ? 'gleich' : 'anders';
+      if (fs.existsSync(direkt)) kategorie = await sindGleich(s.von, direkt, methode) ? 'gleich' : 'anders';
       kategorien[kategorie] += 1;
       eintraege.push({
         name: path.basename(s.von),
@@ -150,7 +191,8 @@ async function vergleicheImport({ quelle, zielBasis, schema, ktx, config, method
     gefunden: scan.gefunden,
     quellen: scan.zusammenfassung.quellen,
     uebersprungenDatum: scan.uebersprungen,
-    warnungen: scan.warnungen,
+    // Das Ausgelassene ohne Datum listet das Importfenster schon selbst auf.
+    warnungen: [...scan.warnungen, ...auslassungen({ nichtErfasst: scan.nichtErfasst, lesefehler: scan.lesefehler })],
     jahr: scan.jahr,
     metadaten: scan.metadaten,
     zielBekannt: Boolean(zielBasis),
@@ -171,57 +213,11 @@ async function freierName(ordner, name) {
   return ziel;
 }
 
-function hashDatei(pfad) {
-  try {
-    return crypto.createHash('sha256').update(fs.readFileSync(pfad)).digest('hex');
-  } catch (_) {
-    return null;
-  }
-}
-
-/**
- * Sind Quell- und Zieldatei „gleich"? Nach FreeFileSync-Art:
- *  - immer verschieden, wenn die Größe abweicht;
- *  - `groesse`: gleiche Größe genügt;
- *  - `zeitgroesse`: zusätzlich Änderungszeit auf 2 s genau (FAT/DST-Toleranz);
- *  - `inhalt`: zusätzlich gleiche Prüfsumme.
- */
-function sindGleich(quelle, ziel, methode = 'zeitgroesse') {
-  let sq;
-  let sz;
-  try {
-    sq = fs.statSync(quelle);
-    sz = fs.statSync(ziel);
-  } catch (_) {
-    return false;
-  }
-  if (sq.size !== sz.size) return false;
-  if (methode === 'groesse') return true;
-  if (methode === 'inhalt') {
-    const hq = hashDatei(quelle);
-    const hz = hashDatei(ziel);
-    return Boolean(hq) && hq === hz;
-  }
-  // zeitgroesse (Standard)
-  return Math.abs(sq.mtimeMs - sz.mtimeMs) <= 2000;
-}
-
-async function verschiebe(von, ziel) {
-  await fsp.rename(von, ziel).catch(async (e) => {
-    if (e.code === 'EXDEV') {
-      await fsp.copyFile(von, ziel);
-      await fsp.unlink(von);
-    } else {
-      throw e;
-    }
-  });
-}
-
 async function protokoll(zielBasis, zeilen) {
   const ordner = path.join(zielBasis, PROTOKOLL_ORDNER);
   await fsp.mkdir(ordner, { recursive: true });
   const stempel = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  const datei = path.join(ordner, `import_${stempel}.txt`);
+  const datei = await freierName(ordner, `import_${stempel}.txt`);
   await fsp.writeFile(datei, zeilen.join('\n'), 'utf8');
   return datei;
 }
@@ -267,7 +263,7 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
     const zielOrdner = path.join(zielBasis, ...s.zielRel.split('/'));
     try {
       const direkt = path.join(zielOrdner, s.zielName);
-      if (fs.existsSync(direkt) && sindGleich(s.von, direkt, methode)) {
+      if (fs.existsSync(direkt) && await sindGleich(s.von, direkt, methode)) {
         uebersprungen += 1;
         log.push(`schon vorhanden: ${s.von}`);
       } else {
@@ -281,7 +277,7 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
         await fsp.mkdir(zielOrdner, { recursive: true });
         const ziel = await freierName(zielOrdner, s.zielName);
         if (verschieben) await verschiebe(s.von, ziel);
-        else await fsp.copyFile(s.von, ziel);
+        else await fsp.copyFile(s.von, ziel, fs.constants.COPYFILE_EXCL);
         // Nach dem Kopieren nachsehen, ob wirklich alles angekommen ist. Eine
         // volle Platte oder eine mitten im Lauf abgezogene Karte fällt sonst
         // erst Wochen später auf.
@@ -347,9 +343,7 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
 
 /**
  * Prüft, welche Dateien eines Plans auf einem Ziel schon liegen — ohne etwas zu
- * verändern. Erst diese Prüfung darf den Satz „die Karte kann formatiert
- * werden" auslösen; ein Fortschrittsbalken, der durchgelaufen ist, darf es
- * nicht.
+ * verändern. Sie prüft nur Dateien des Plans, nicht die gesamte Quellkarte.
  *
  * Gesucht wird der direkte Zielname und die durchnummerierten Varianten
  * (`name_1.jpg`), weil {@link freierName} beim Kopieren so ausweicht.
@@ -359,13 +353,14 @@ async function runImport({ plan, zielBasis, verschieben = false, methode = 'zeit
  * @param {string}   args.zielBasis
  * @param {string}   [args.methode='inhalt']  Vergleich; beim Prüfen ist die
  *   Prüfsumme der Standard — hier geht es um Gewissheit, nicht um Tempo.
- * @returns {Promise<{gesamt: number, vorhanden: number, fehlend: number, fehlendeNamen: string[]}>}
+ * @returns {Promise<{gesamt: number, vorhanden: number, fehlend: number,
+ *   offen: object[], fehlendeNamen: string[]}>} `offen` sind die Planeinträge, die am Ziel fehlen
  */
 async function pruefeZiel({ plan = [], zielBasis, methode = 'inhalt', melde, sollAbbrechen } = {}) {
   let vorhanden = 0;
-  const fehlendeNamen = [];
+  const offen = [];
   if (!zielBasis) {
-    return { gesamt: plan.length, vorhanden: 0, fehlend: plan.length, fehlendeNamen: plan.slice(0, 40).map((s) => path.basename(s.von)) };
+    return { gesamt: plan.length, vorhanden: 0, fehlend: plan.length, offen: [...plan], fehlendeNamen: plan.slice(0, 40).map((s) => path.basename(s.von)) };
   }
   let i = 0;
   for (const s of plan) {
@@ -379,13 +374,13 @@ async function pruefeZiel({ plan = [], zielBasis, methode = 'inhalt', melde, sol
       // Fehlt schon der direkte Name, liegt die Datei gar nicht am Ziel —
       // durchnummeriert wird nur, wenn der Name besetzt war.
       if (!fs.existsSync(kandidat)) break;
-      if (sindGleich(s.von, kandidat, methode)) {
+      if (await sindGleich(s.von, kandidat, methode)) {
         gefunden = true;
         break;
       }
     }
     if (gefunden) vorhanden += 1;
-    else fehlendeNamen.push(path.basename(s.von));
+    else offen.push(s);
     i += 1;
     if (i % 100 === 0) melde && melde(`geprüft: ${i} / ${plan.length}`);
   }
@@ -393,7 +388,8 @@ async function pruefeZiel({ plan = [], zielBasis, methode = 'inhalt', melde, sol
     gesamt: plan.length,
     vorhanden,
     fehlend: plan.length - vorhanden,
-    fehlendeNamen: fehlendeNamen.slice(0, 40),
+    offen,
+    fehlendeNamen: offen.slice(0, 40).map((s) => path.basename(s.von)),
   };
 }
 
@@ -407,7 +403,21 @@ async function pruefeZiel({ plan = [], zielBasis, methode = 'inhalt', melde, sol
 async function sichereAufZiel({ plan, zielBasis, methode = 'zeitgroesse', melde, sollAbbrechen, metadatenWunsch }) {
   const lauf = await runImport({ plan, zielBasis, verschieben: false, methode, melde, sollAbbrechen, metadatenWunsch });
   melde && melde('Prüfe die Kopien gegen die Karte …');
-  const pruefung = await pruefeZiel({ plan, zielBasis, methode: 'inhalt', melde, sollAbbrechen });
+  let pruefung = await pruefeZiel({ plan, zielBasis, methode: 'inhalt', melde, sollAbbrechen });
+  // Der schnelle Vergleich kann eine Datei für vorhanden halten, die am Ziel
+  // einen anderen Inhalt hat. Solche Dateien kommen jetzt daneben — sonst
+  // bliebe die Karte bei jedem weiteren Lauf an derselben Stelle hängen.
+  if (pruefung.offen.length > 0 && lauf.uebersprungen > 0 && methode !== 'inhalt' && !(sollAbbrechen && sollAbbrechen())) {
+    const nachtrag = await runImport({ plan: pruefung.offen, zielBasis, methode: 'inhalt', melde, sollAbbrechen, metadatenWunsch });
+    const nachPruefung = await pruefeZiel({ plan: pruefung.offen, zielBasis, methode: 'inhalt', melde, sollAbbrechen });
+    lauf.erledigt += nachtrag.erledigt;
+    lauf.uebersprungen = Math.max(0, lauf.uebersprungen - nachtrag.erledigt);
+    lauf.abgebrochen = lauf.abgebrochen || nachtrag.abgebrochen;
+    // Für diese Dateien gilt das Ergebnis des zweiten Anlaufs.
+    const wiederholt = new Set(pruefung.offen.map((s) => s.von));
+    lauf.fehler = [...lauf.fehler.filter((f) => !wiederholt.has(f.von)), ...nachtrag.fehler];
+    pruefung = { ...nachPruefung, gesamt: plan.length, vorhanden: plan.length - nachPruefung.fehlend };
+  }
   return { ...lauf, pruefung, geprueft: pruefung.vorhanden, fehlend: pruefung.fehlend };
 }
 
@@ -415,6 +425,8 @@ module.exports = {
   BILD,
   VIDEO,
   art,
+  durchsuche,
+  auslassungen,
   sammleMedien,
   leseInfos,
   scanImport,

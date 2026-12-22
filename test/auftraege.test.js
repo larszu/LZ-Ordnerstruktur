@@ -36,12 +36,13 @@ test('fertig gemeldet wird erst, wenn alle Ziele geprüft sind', async () => {
   const [auftrag] = w.stand().alle;
   assert.deepEqual(bearbeitet, ['/arbeit', '/archiv'], 'ein Ziel nach dem anderen');
   assert.equal(auftrag.status, STATUS.FERTIG);
-  assert.equal(auftrag.formatieren, true);
-  assert.match(auftrag.satz, /148 von 148 Dateien auf T7 Shield und Archiv geprüft/);
-  assert.match(auftrag.satz, /kann formatiert werden/);
+  assert.equal(auftrag.alleGeprueft, true);
+  assert.match(auftrag.satz, /148 von 148 geplanten Medien auf T7 Shield und Archiv geprüft/);
+  assert.match(auftrag.satz, /geplanten Medien.*Keine vollständige Kartenprüfung.*Original behalten/);
+  assert.equal('formatieren' in auftrag, false);
 });
 
-test('fehlt auf einem Ziel etwas, bleibt die Karte gesperrt', async () => {
+test('ein unvollständiges Ziel bleibt als Fehler sichtbar', async () => {
   const w = new Warteschlange({
     arbeite: async (auftrag, ziel) => (ziel.pfad === '/archiv'
       ? { erledigt: 140, uebersprungen: 0, geprueft: 140, fehlend: 8, fehler: [] }
@@ -53,7 +54,7 @@ test('fehlt auf einem Ziel etwas, bleibt die Karte gesperrt', async () => {
 
   const [auftrag] = w.stand().alle;
   assert.equal(auftrag.status, STATUS.FEHLER);
-  assert.equal(auftrag.formatieren, false);
+  assert.equal(auftrag.alleGeprueft, false);
   assert.match(auftrag.satz, /nicht formatieren/);
   assert.match(auftrag.fehlerText, /Archiv nicht vollständig/);
   assert.equal(auftrag.ziele[0].status, STATUS.FERTIG, 'das geprüfte Ziel bleibt gültig');
@@ -122,7 +123,7 @@ test('ein Fehler im Kopieren wirft die Warteschlange nicht aus der Bahn', async 
   assert.equal(auftrag.ziele[0].status, STATUS.FEHLER);
   assert.equal(auftrag.ziele[0].fehler[0].grund, 'Platte voll');
   assert.equal(auftrag.ziele[1].status, STATUS.FERTIG, 'das zweite Ziel wird trotzdem bedient');
-  assert.equal(auftrag.formatieren, false);
+  assert.equal(auftrag.alleGeprueft, false);
 });
 
 test('ohne Ziel gibt es keinen Auftrag', () => {
@@ -145,7 +146,7 @@ test('satzFuer nennt die Dateien, die noch irgendwo fehlen', () => {
   assert.equal(alleGeprueft(auftrag), false);
   const satz = satzFuer(auftrag);
   assert.match(satz.text, /148 von 148 Dateien noch nicht auf Archiv/);
-  assert.equal(satz.formatieren, false);
+  assert.equal('formatieren' in satz, false);
 });
 
 test('eine Datei, die auf zwei Zielen fehlt, wird nicht doppelt gezählt', () => {
@@ -171,4 +172,33 @@ test('aufraeumen entfernt nur Erledigtes', async () => {
   assert.equal(w.stand().erledigt.length, 1);
   w.aufraeumen();
   assert.equal(w.stand().alle.length, 0);
+});
+
+test('ein geprüftes Ziel meldet die Kopie als fertig, nicht als Kartenfreigabe', async () => {
+  const w = new Warteschlange({
+    arbeite: async () => ({ erledigt: 1, geprueft: 1, fehlend: 0, fehler: [] }),
+  });
+  w.stelleEin({ quelle: '/karte', ziele: ZIELE.slice(0, 1), nichtAngeschlosseneZiele: ['Archiv'], plan: planMit(1) });
+  await ruhe(w);
+  const [auftrag] = w.stand().alle;
+  assert.equal(auftrag.status, STATUS.FERTIG);
+  assert.equal(auftrag.alleGeprueft, true);
+  assert.equal(w.stand().offeneKarten, 0);
+  assert.match(auftrag.satz, /1 von 1 geplanten Medien auf T7 Shield geprüft/);
+  assert.match(auftrag.satz, /Nicht angeschlossen: Archiv.*Original behalten/);
+  assert.equal('formatieren' in auftrag, false);
+});
+
+test('Ausgelassenes macht den Auftrag gelb und steht dabei', async () => {
+  const arbeite = async () => ({ erledigt: 1, geprueft: 1, fehlend: 0, fehler: [] });
+  const w = new Warteschlange({ arbeite });
+  w.stelleEin({ quelle: '/a', ziele: ZIELE, plan: planMit(1), hinweise: ['Nicht lesbar: 1 Ordner (101MEDIA).'] });
+  w.stelleEin({ quelle: '/b', ziele: ZIELE, plan: planMit(1) });
+  await ruhe(w);
+  const [mit, ohne] = w.stand().alle;
+  assert.equal(mit.alleGeprueft, true, 'die geplanten Medien sind trotzdem geprüft');
+  assert.equal(mit.satzArt, 'warnung');
+  assert.deepEqual(mit.hinweise, ['Nicht lesbar: 1 Ordner (101MEDIA).']);
+  assert.equal(ohne.satzArt, 'erfolg');
+  assert.deepEqual(ohne.hinweise, []);
 });
