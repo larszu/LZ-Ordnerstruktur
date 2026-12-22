@@ -902,6 +902,30 @@
     background: var(--ok);
   }
 
+  /* --- Updates ----------------------------------------------------------- */
+
+  .update {
+    display: grid;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+
+  .update p {
+    margin: 0;
+  }
+
+  .update-satz {
+    font-weight: 600;
+  }
+
+  .update-notizen {
+    max-height: 12em;
+    overflow: auto;
+    font-size: var(--fs-ui);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
   /* --- Listen ------------------------------------------------------------ */
 
   .liste {

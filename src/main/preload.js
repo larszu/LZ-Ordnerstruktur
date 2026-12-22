@@ -32,6 +32,14 @@ const brücke = {
   einstellungenSchreiben: (aenderungen) => ipcRenderer.invoke('einstellungen:schreiben', aenderungen),
   einstellungenZuruecksetzen: () => ipcRenderer.invoke('einstellungen:zuruecksetzen'),
 
+  // Updates: suchen, laden, installieren — jeder Schritt einzeln
+  updateStand: () => ipcRenderer.invoke('update:stand'),
+  updateSuchen: () => ipcRenderer.invoke('update:suchen'),
+  updateLaden: () => ipcRenderer.invoke('update:laden'),
+  updateAbbrechen: () => ipcRenderer.invoke('update:abbrechen'),
+  updateInstallieren: () => ipcRenderer.invoke('update:installieren'),
+  aufUpdate: (handler) => ipcRenderer.on('update:stand', (_e, d) => handler(d)),
+
   // Konfiguration als Datei
   configSpeichern: (config, vorlageId) => ipcRenderer.invoke('config:speichern', { config, vorlageId }),
   configLaden: () => ipcRenderer.invoke('config:laden'),

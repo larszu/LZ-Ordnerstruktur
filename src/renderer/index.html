@@ -27,6 +27,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
       </div>
+      <button type="button" class="knopf knopf-klein" id="btnUpdateHinweis" hidden></button>
       <span class="version" id="version"></span>
     </header>
 
@@ -591,7 +592,7 @@
             <li><strong>Erst Vorschau, dann Ausführen.</strong> Jede Aufgabe zeigt zuerst, was sie tun würde.</li>
             <li><strong>Nichts wird überschrieben.</strong> Bei gleichem Namen wird durchnummeriert (<code>_1</code>, <code>_2</code> …).</li>
             <li><strong>Protokoll.</strong> Jeder Lauf schreibt mit, was er getan hat — im Zielordner unter <code>_Sortier-Protokolle</code>.</li>
-            <li><strong>Alles bleibt lokal.</strong> Die App hat keine Internetverbindung.</li>
+            <li><strong>Alles bleibt lokal.</strong> Die App lädt keine deiner Dateien hoch.</li>
           </ul>
 
           <div class="zeile">
@@ -600,6 +601,27 @@
               Entfernte Dateien in den Papierkorb legen statt endgültig löschen
             </label>
           </div>
+
+          <div class="kopflinie"><span class="kicker">Updates</span></div>
+          <div class="update" id="update" role="status" aria-live="polite">
+            <p class="update-satz" id="updateSatz"></p>
+            <p class="hinweis" id="updateInfo"></p>
+            <p class="update-notizen" id="updateNotizen" hidden></p>
+            <span class="balken" id="updateBalken" hidden><span></span></span>
+            <p class="hinweis" id="updateText"></p>
+            <div class="zeile zeile-umbruch">
+              <button type="button" class="knopf" id="btnUpdateSuchen">Nach Updates suchen</button>
+              <button type="button" class="knopf knopf-primaer" id="btnUpdateLaden" hidden>Herunterladen</button>
+              <button type="button" class="knopf knopf-still" id="btnUpdateAbbrechen" hidden>Abbrechen</button>
+              <button type="button" class="knopf knopf-primaer" id="btnUpdateInstallieren" hidden>App beenden und Paket zeigen</button>
+              <button type="button" class="knopf knopf-still" id="btnUpdateSeite" hidden>Release-Seite öffnen</button>
+            </div>
+          </div>
+          <label class="schalter">
+            <input type="checkbox" id="optUpdateSuche" checked />
+            Beim Start nach einer neuen Version suchen
+          </label>
+          <p class="hinweis">Dabei wird nur die neueste Versionsnummer bei GitHub abgefragt. Geladen und installiert wird nie von allein.</p>
 
           <div class="kopflinie"><span class="kicker">Hilfsprogramme</span></div>
           <p class="hinweis">
