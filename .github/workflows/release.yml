@@ -209,8 +209,8 @@ jobs:
             rm -rf dist
             sleep "$wartezeit"
           done
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
+        # CSC_IDENTITY_AUTO_DISCOVERY nicht auf false setzen: electron-builder findet dann auch das
+        # Zertifikat aus CSC_LINK nicht und baut still unsigniert.
 
       # `nullglob` ist nötig, weil je nach Plattform nur eines der beiden
       # Muster zutrifft; ohne die Option würde die Schleife über das
