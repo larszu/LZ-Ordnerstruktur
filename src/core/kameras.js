@@ -3,7 +3,7 @@
 /**
  * Kameras wiedererkennen.
  *
- * Jede Kamera schreibt ihre Seriennummer in die Metadaten. Daran hängen zwei
+ * Jede Kamera schreibt ihre Seriennummer in die Metadaten. Daran hängen drei
  * Dinge, die im Alltag regelmäßig schiefgehen:
  *
  *   **Wem gehört das Bild?** Auf einer gemischten Karte liegen Bilder von
@@ -14,6 +14,9 @@
  *   ihre Bilder in den falschen Tagesordner, und im Schnitt passen Foto und
  *   Video nicht zusammen. Ein Versatz je Kamera rückt das gerade, ohne die
  *   Originaldateien anzufassen.
+ *
+ *   **Wie heißt die Kamera?** Der eigene Name („FX3 A") wird beim Drehtag zum
+ *   Ordnernamen und trennt zwei gleiche Bodies.
  *
  * Die Liste steht in den Einstellungen und wird beim Import automatisch um
  * neu gesehene Kameras ergänzt — zuordnen muss man sie einmal von Hand.
@@ -45,6 +48,7 @@ function normalisiereKameras(roh) {
     .map((k) => ({
       id: String((k && k.id) || '').trim(),
       modell: String((k && k.modell) || '').trim(),
+      name: String((k && k.name) || '').trim(),
       person: String((k && k.person) || '').trim(),
       versatzMinuten: begrenzeVersatz(k && k.versatzMinuten),
       zuletzt: String((k && k.zuletzt) || ''),
@@ -89,6 +93,7 @@ function ergaenzeKameras(kameras, metaListe) {
     const eintrag = {
       id,
       modell: String((meta && meta.Model) || '').trim(),
+      name: '',
       person: '',
       versatzMinuten: 0,
       zuletzt: heute,
@@ -97,6 +102,48 @@ function ergaenzeKameras(kameras, metaListe) {
     neu.push(eintrag);
   }
   return { kameras: liste, neu };
+}
+
+/** Eigener Name der Kamera, sonst ihr Modell, sonst ''. */
+function anzeigename(kameras, meta) {
+  const bekannt = findeKamera(kameras, meta);
+  return (bekannt && bekannt.name) || String((meta && meta.Model) || '').trim();
+}
+
+/**
+ * Welche Kameras haben diese Aufnahmen gemacht? Die häufigste zuerst.
+ * @returns {Array<{id: string, modell: string, name: string, kennung: string, anzahl: number}>}
+ */
+function zaehleKameras(kameras, metaListe) {
+  const jeId = new Map();
+  for (const meta of metaListe || []) {
+    const id = schluessel(meta);
+    if (!id) continue;
+    if (!jeId.has(id)) {
+      const bekannt = findeKamera(kameras, meta);
+      const sn = seriennummer(meta);
+      jeId.set(id, {
+        id,
+        modell: String((meta && meta.Model) || '').trim(),
+        name: (bekannt && bekannt.name) || '',
+        // Die letzten Stellen genügen, um zwei Bodies auseinanderzuhalten.
+        kennung: sn.length > 4 ? `…${sn.slice(-4)}` : sn,
+        anzahl: 0,
+      });
+    }
+    jeId.get(id).anzahl += 1;
+  }
+  return [...jeId.values()].sort((a, b) => b.anzahl - a.anzahl);
+}
+
+/** Gibt einer Kamera einen Namen; eine unbekannte kommt dabei in die Liste. */
+function benenneKamera(kameras, { id, modell, name } = {}) {
+  const liste = ergaenzeKameras(kameras, []).kameras;
+  const sauber = String(name || '').trim();
+  const kamera = liste.find((k) => k.id === id);
+  if (kamera) kamera.name = sauber;
+  else if (id) liste.push({ id, modell, name: sauber, zuletzt: new Date().toISOString().slice(0, 10) });
+  return normalisiereKameras(liste);
 }
 
 /**
@@ -142,6 +189,9 @@ module.exports = {
   normalisiereKameras,
   findeKamera,
   ergaenzeKameras,
+  anzeigename,
+  zaehleKameras,
+  benenneKamera,
   wendeVersatzAn,
   versatzText,
 };

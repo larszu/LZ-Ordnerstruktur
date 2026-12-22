@@ -55,6 +55,22 @@ den es am Drehtag ankommt:
 
 <img src="docs/screenshots/13-karte-gesteckt.png" alt="Karte gesteckt" width="420">
 
+Mit **Drehtag für einen Kunden** legt dasselbe Fenster die Ordner gleich mit an:
+
+<img src="docs/screenshots/18-drehtag.png" alt="Drehtag für einen Kunden anlegen" width="420">
+
+* **Kunde** schlägt vor, wer auf den Zielen schon einen Ordner hat, mit den
+  Jahren daneben. „Mueller" und „Müller" erkennt die App als denselben Namen.
+* **Datum** ist das älteste Aufnahmedatum auf der Karte, nicht die Systemuhr.
+  Es lässt sich ändern.
+* **Kamera** wird an der Seriennummer erkannt. Einmal benannt, heißt ihr Ordner
+  immer so; ohne Namen gilt das Modell.
+* **Der Baum** zeigt vor dem Kopieren, was wohin kommt und welche Ordner neu
+  sind. Leere Ordner entstehen nicht.
+
+So liegt es danach: `2026/Müller Bau/20261022_Imagefilm/Video/FX3/C0001.MP4`.
+Bei der zweiten Karte desselben Tages stehen Kunde und Name schon da.
+
 Die Bilder entstehen beim Headless-Durchlauf (`npm run smoke`) und sind damit immer
 der tatsächliche Stand der App.
 
@@ -685,6 +701,8 @@ Ansichten und prüft unter anderem:
 * der Sicherungsauftrag läuft weiter, nachdem das Kartenfenster zu ist, legt
   jede Aufnahme auf beiden angeschlossenen Zielen ab, prüft jedes einzeln nach
   und zeigt den geprüften Medienplan ohne Formatierfreigabe an,
+* ein Drehtag bekommt Datum und Ordner von der Karte und landet auf beiden
+  Zielen,
 * Urheber, Stichwörter und das GPS-Häkchen überleben einen Neustart,
 * der Schalter für die Darstellung stellt auf Hell und Dunkel um und merkt sich
   die Wahl,
@@ -716,6 +734,7 @@ src/core/       Plattformunabhängige Logik, ohne Electron-Abhängigkeit
                   alle eingehängten Laufwerke mit freiem Platz
   ziele.js        Sicherungsziele: Name, Rolle, Stand, Zwei-Kopien-Regel
   auftraege.js    Warteschlange der Sicherungsaufträge und der Satz am Ende
+  drehtag.js      Drehtag eines Kunden: Vorschläge, Datum, Ordner, Baumvorschau
   importPlan.js   ordnet Dateien anhand ihres Datums einem Zielschema zu
   importRun.js    sammelt Medien, vergleicht (FreeFileSync-Art), setzt um
   lightroom.js    Preset-Pfade je Plattform, Kopieren und Anpassen

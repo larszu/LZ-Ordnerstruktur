@@ -42,11 +42,40 @@
       </section>
 
       <section class="karte">
-        <label class="feld">
+        <h2>Ordner</h2>
+        <div class="schalterreihe" role="radiogroup" aria-label="Ablage">
+          <label class="schalter"><input type="radio" name="ablage" id="ablageDatum" checked /> Nach Aufnahmedatum</label>
+          <label class="schalter"><input type="radio" name="ablage" id="ablageDrehtag" /> Drehtag für einen Kunden</label>
+        </div>
+        <div id="drehtagFelder" hidden>
+          <label class="feld">
+            <span>Kunde</span>
+            <input type="text" id="kunde" list="kundenListe" autocomplete="off" />
+            <datalist id="kundenListe"></datalist>
+          </label>
+          <p class="hinweis" id="schreibweise" hidden>
+            <span id="schreibweiseText"></span>
+            <button type="button" class="knopf knopf-klein knopf-still" id="btnSchreibweise">Übernehmen</button>
+          </p>
+          <label class="feld">
+            <span>Name des Drehs</span>
+            <input type="text" id="drehName" placeholder="z. B. Imagefilm" />
+          </label>
+          <label class="feld">
+            <span>Datum <em id="datumHerkunft"></em></span>
+            <input type="date" id="drehDatum" />
+          </label>
+          <div id="kameras"></div>
+        </div>
+        <label class="feld" id="feldUnterordner">
           <span>Ordner auf den Zielen (frei lassen für den Datumsbaum)</span>
           <input type="text" id="unterordner" placeholder="z. B. Hochzeit Müller" />
         </label>
         <label class="schalter"><input type="checkbox" id="umbenennen" /> Nach Aufnahmezeit umbenennen</label>
+        <div id="baumBlock" hidden>
+          <p class="feld-titel">So liegen die Dateien danach</p>
+          <ul class="baumliste" id="baum"></ul>
+        </div>
       </section>
 
       <div class="zeile zeile-umbruch karte-knoepfe">

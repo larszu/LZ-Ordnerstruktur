@@ -1411,6 +1411,27 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Vorschau des Ordnerbaums im Kartenfenster */
+  .baumliste {
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-ui);
+  }
+
+  .baumzeile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    padding: 2px 0 2px calc(var(--tiefe, 0) * var(--space-4));
+  }
+
+  .baumzeile-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .auftraege {
     display: grid;
     gap: var(--space-3);
