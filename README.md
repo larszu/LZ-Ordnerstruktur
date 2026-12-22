@@ -736,6 +736,7 @@ src/core/       Plattformunabhängige Logik, ohne Electron-Abhängigkeit
   auftraege.js    Warteschlange der Sicherungsaufträge und der Satz am Ende
   drehtag.js      Drehtag eines Kunden: Vorschläge, Datum, Ordner, Baumvorschau
   importPlan.js   ordnet Dateien anhand ihres Datums einem Zielschema zu
+  dateien.js      vergleicht und verschiebt Dateien, für Import und Einsortieren
   importRun.js    sammelt Medien, vergleicht (FreeFileSync-Art), setzt um
   lightroom.js    Preset-Pfade je Plattform, Kopieren und Anpassen
   presetStore.js  führt mitgelieferte und eigene Vorgaben zusammen

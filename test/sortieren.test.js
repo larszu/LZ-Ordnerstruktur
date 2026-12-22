@@ -316,3 +316,24 @@ test('auch Aufräumen und Duplikate lassen sich abbrechen', async () => {
   assert.equal(ergebnis.abgebrochen, true);
   assert.equal(ergebnis.erledigt, 0);
 });
+
+test('Einsortieren auf eine andere Platte löscht das Original nur nach geprüfter Kopie', async (t) => {
+  const dir = ordner();
+  schreibe(dir, '20260613_101010.jpg', 'Bild 0');
+  schreibe(dir, '20260612_101010.jpg', 'Bild 1');
+  const optionen = { ziel: path.join(dir, 'ziel'), schema: 'nur-jahr' };
+  const scan = await sortieren.pruefeFotos(dir, optionen);
+  // Die geprüfte zuerst: Ein Fehler beendet den Lauf.
+  scan.plan.sort((a, b) => a.ts - b.ts);
+  t.mock.method(fs.promises, 'rename', () => Promise.reject(Object.assign(new Error('andere Platte'), { code: 'EXDEV' })));
+  const echt = fs.promises.copyFile;
+  const kaputt = path.join(dir, '20260613_101010.jpg');
+  t.mock.method(fs.promises, 'copyFile', async (von, nach, ...rest) => {
+    await echt.call(fs.promises, von, nach, ...rest);
+    if (von === kaputt) fs.writeFileSync(nach, 'Bild X');
+  });
+
+  await assert.rejects(sortieren.fuehreFotosAus(scan, optionen), /Quelldatei bleibt liegen/);
+  assert.equal(fs.readFileSync(kaputt, 'utf8'), 'Bild 0', 'das Original der kaputten Kopie ist noch da');
+  assert.equal(fs.existsSync(path.join(dir, '20260612_101010.jpg')), false, 'die geprüfte Datei ist verschoben');
+});

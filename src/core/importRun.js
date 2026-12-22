@@ -12,10 +12,10 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const crypto = require('crypto');
 const exif = require('./exif');
 const metadaten = require('./metadaten');
 const { buildImportPlan } = require('./importPlan');
+const { sindGleich, verschiebe } = require('./dateien');
 
 // Vergleichsmethoden nach dem Vorbild von FreeFileSync: „Datum & Größe" ist der
 // schnelle Standard, „Inhalt" vergleicht Byte für Byte, „Größe" nur die Länge.
@@ -220,64 +220,6 @@ async function freierName(ordner, name) {
     n += 1;
   }
   return ziel;
-}
-
-/**
- * Prüfsumme als Datenstrom: `readFileSync` bricht oberhalb von 2 GiB ab, und
- * genau solche Dateien liegen auf Videokarten.
- */
-function hashDatei(pfad) {
-  return new Promise((aufloesen) => {
-    const h = crypto.createHash('sha256');
-    fs.createReadStream(pfad, { highWaterMark: 1 << 20 })
-      .on('data', (block) => h.update(block))
-      .on('end', () => aufloesen(h.digest('hex')))
-      .on('error', () => aufloesen(null));
-  });
-}
-
-/**
- * Sind Quell- und Zieldatei „gleich"? Nach FreeFileSync-Art:
- *  - immer verschieden, wenn die Größe abweicht;
- *  - `groesse`: gleiche Größe genügt;
- *  - `zeitgroesse`: zusätzlich Änderungszeit auf 2 s genau (FAT/DST-Toleranz);
- *  - `inhalt`: zusätzlich gleiche Prüfsumme.
- */
-async function sindGleich(quelle, ziel, methode = 'zeitgroesse') {
-  let sq;
-  let sz;
-  try {
-    sq = fs.statSync(quelle);
-    sz = fs.statSync(ziel);
-  } catch (_) {
-    return false;
-  }
-  if (sq.size !== sz.size) return false;
-  if (methode === 'groesse') return true;
-  if (methode === 'inhalt') {
-    const hq = await hashDatei(quelle);
-    const hz = await hashDatei(ziel);
-    return Boolean(hq) && hq === hz;
-  }
-  // zeitgroesse (Standard)
-  return Math.abs(sq.mtimeMs - sz.mtimeMs) <= 2000;
-}
-
-async function verschiebe(von, ziel) {
-  await fsp.rename(von, ziel).catch(async (e) => {
-    if (e.code === 'EXDEV') {
-      // Auf einen anderen Datenträger heißt „verschieben" kopieren und löschen.
-      // Gelöscht wird erst, wenn die Kopie nachweislich denselben Inhalt hat.
-      await fsp.copyFile(von, ziel, fs.constants.COPYFILE_EXCL);
-      if (!(await sindGleich(von, ziel, 'inhalt'))) {
-        await fsp.unlink(ziel).catch(() => {});
-        throw new Error('Kopie weicht vom Original ab — die Quelldatei bleibt liegen');
-      }
-      await fsp.unlink(von);
-    } else {
-      throw e;
-    }
-  });
 }
 
 async function protokoll(zielBasis, zeilen) {
