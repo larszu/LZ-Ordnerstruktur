@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { scanImport, pruefeZiel, sichereAufZiel } = require('../src/core/importRun');
+const { scanImport, auslassungen, pruefeZiel, runImport, sichereAufZiel, sindGleich } = require('../src/core/importRun');
 const { Warteschlange } = require('../src/core/auftraege');
 
 function tempOrdner(t, prefix) {
@@ -117,4 +117,107 @@ test('die Warteschlange sichert eine Karte wirklich auf zwei Platten', async (t)
     assert.equal(fs.readdirSync(ordner).length, 4, `${basis} hat alle vier Dateien`);
   }
   assert.equal(fs.readdirSync(path.join(karte, 'DCIM')).length, 4, 'die Karte bleibt unangetastet');
+});
+
+// --- Was nicht mitkommt (#30) ------------------------------------------------
+
+test('Begleitdateien und versteckte Dateien werden genannt, Systemkram nicht', async (t) => {
+  const karte = karteMit(tempOrdner(t, 'karte-begleit-'), 2);
+  fs.writeFileSync(path.join(karte, 'DCIM', 'C0001M01.XML'), '<clip/>');
+  fs.writeFileSync(path.join(karte, 'DCIM', '.versteckt.wav'), 'ton');
+  fs.writeFileSync(path.join(karte, '.DS_Store'), 'finder');
+  fs.writeFileSync(path.join(karte, 'DCIM', '._C0001M01.XML'), 'appledouble');
+  fs.mkdirSync(path.join(karte, 'System Volume Information'));
+
+  const scan = await planVon(karte);
+  assert.equal(scan.plan.length, 2, 'der Medienplan bleibt, wie er war');
+  assert.deepEqual(scan.nichtErfasst.map((p) => path.basename(p)).sort(), ['.versteckt.wav', 'C0001M01.XML']);
+  assert.deepEqual(scan.lesefehler, []);
+  const saetze = auslassungen(scan);
+  assert.equal(saetze.length, 1);
+  assert.match(saetze[0], /nicht kopiert: 2 weitere Einträge \(.*C0001M01\.XML/);
+});
+
+test('ein nicht lesbarer Ordner ist ein Lesefehler, keine leere Karte', async (t) => {
+  // Den Fehler liefert hier das Dateisystem selbst: die „Karte" ist weg.
+  const weg = path.join(tempOrdner(t, 'karte-weg-'), 'abgezogen');
+  const scan = await planVon(weg);
+  assert.equal(scan.plan.length, 0);
+  assert.equal(scan.lesefehler.length, 1);
+  assert.equal(scan.lesefehler[0].grund, 'ENOENT');
+  assert.match(auslassungen(scan)[0], /Nicht lesbar: 1 Ordner \(abgezogen\)/);
+});
+
+test('ein gesperrter Unterordner lässt den Rest lesbar und fällt auf', async (t) => {
+  const karte = karteMit(tempOrdner(t, 'karte-sperre-'), 2);
+  const gesperrt = path.join(karte, 'DCIM', '101MEDIA');
+  fs.mkdirSync(gesperrt);
+  const echt = fs.promises.readdir;
+  t.mock.method(fs.promises, 'readdir', (ordner, ...rest) => (ordner === gesperrt
+    ? Promise.reject(Object.assign(new Error('gesperrt'), { code: 'EACCES' }))
+    : echt.call(fs.promises, ordner, ...rest)));
+  const scan = await planVon(karte);
+  assert.equal(scan.plan.length, 2);
+  assert.deepEqual(scan.lesefehler, [{ pfad: gesperrt, grund: 'EACCES' }]);
+});
+
+test('gleiche Größe und Zeit, anderer Inhalt: die richtige Fassung kommt daneben', async (t) => {
+  const karte = karteMit(tempOrdner(t, 'karte-schein-'), 2);
+  const ziel = tempOrdner(t, 'ziel-schein-');
+  const scan = await planVon(karte);
+  const [eintrag] = scan.plan;
+  const ordner = path.join(ziel, ...eintrag.zielRel.split('/'));
+  const falsch = path.join(ordner, eintrag.zielName);
+  fs.mkdirSync(ordner, { recursive: true });
+  fs.writeFileSync(falsch, 'Bild X'); // so lang wie „Bild 0"
+  const zeit = fs.statSync(eintrag.von).mtime;
+  fs.utimesSync(falsch, zeit, zeit);
+
+  const lauf = await sichereAufZiel({ plan: scan.plan, zielBasis: ziel });
+  assert.equal(lauf.fehlend, 0);
+  assert.equal(lauf.geprueft, 2);
+  assert.equal(lauf.erledigt, 2);
+  assert.equal(lauf.uebersprungen, 0);
+  assert.deepEqual(lauf.fehler, []);
+  assert.equal(fs.readFileSync(falsch, 'utf8'), 'Bild X', 'nichts wird überschrieben');
+  assert.equal(fs.readdirSync(path.join(ziel, '_Import-Protokolle')).length, 2, 'beide Läufe stehen im Protokoll');
+});
+
+test('eine Datei über 2 GiB lässt sich nachprüfen', async (t) => {
+  // Gestreckte Datei: belegt auf der Platte fast nichts, ist aber zu groß für
+  // readFileSync. Genau so eine Aufnahme galt vorher immer als „fehlt".
+  const dir = tempOrdner(t, 'gross-');
+  const a = path.join(dir, 'a.mp4');
+  const b = path.join(dir, 'b.mp4');
+  for (const p of [a, b]) {
+    const fd = fs.openSync(p, 'w');
+    fs.ftruncateSync(fd, 2 ** 31 + 1024);
+    fs.closeSync(fd);
+  }
+  assert.equal(await sindGleich(a, b, 'inhalt'), true);
+  const fd = fs.openSync(b, 'r+');
+  fs.writeSync(fd, 'x', 2 ** 31);
+  fs.closeSync(fd);
+  assert.equal(await sindGleich(a, b, 'inhalt'), false, 'ein Byte hinter der Grenze fällt auf');
+});
+
+test('verschieben auf eine andere Platte löscht das Original nur nach geprüfter Kopie', async (t) => {
+  const karte = karteMit(tempOrdner(t, 'karte-move-'), 2);
+  const ziel = tempOrdner(t, 'ziel-move-');
+  const scan = await planVon(karte);
+  t.mock.method(fs.promises, 'rename', () => Promise.reject(Object.assign(new Error('andere Platte'), { code: 'EXDEV' })));
+  const echt = fs.promises.copyFile;
+  const kaputt = scan.plan[0].von;
+  t.mock.method(fs.promises, 'copyFile', async (von, nach, ...rest) => {
+    await echt.call(fs.promises, von, nach, ...rest);
+    if (von === kaputt) fs.writeFileSync(nach, 'Bild X');
+  });
+
+  const lauf = await runImport({ plan: scan.plan, zielBasis: ziel, verschieben: true });
+  assert.equal(lauf.erledigt, 1);
+  assert.equal(lauf.fehler.length, 1);
+  assert.match(lauf.fehler[0].grund, /Quelldatei bleibt liegen/);
+  assert.equal(fs.existsSync(kaputt), true, 'das Original der kaputten Kopie ist noch da');
+  assert.equal(fs.existsSync(scan.plan[1].von), false, 'die geprüfte Datei ist verschoben');
+  assert.equal(fs.readdirSync(path.join(ziel, ...scan.plan[0].zielRel.split('/'))).length, 1, 'die kaputte Kopie ist weg');
 });

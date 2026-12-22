@@ -694,6 +694,10 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 5; i += 1) {
       fs.writeFileSync(path.join(karte, 'DCIM', `20261022_1200${String(i).padStart(2, '0')}.jpg`), `Aufnahme ${i}`);
     }
+    // Eine Begleitdatei, wie Kameras sie neben die Clips legen: Sie wird nicht
+    // kopiert und muss deshalb genannt werden.
+    fs.mkdirSync(path.join(karte, 'PRIVATE'));
+    fs.writeFileSync(path.join(karte, 'PRIVATE', 'MEDIAPRO.XML'), '<medien/>');
     const arbeitsLaufwerk = path.join(arbeitsordner, 'T7-Shield');
     const archivLaufwerk = path.join(arbeitsordner, 'Archiv');
     const abgezogen = path.join(arbeitsordner, 'nicht-angeschlossen');
@@ -747,9 +751,14 @@ app.whenReady().then(async () => {
           li.querySelector('.zielzeile-stand').textContent,
         ].join(' — ')),
         knopf: document.getElementById('btnSichern').textContent,
+        ausgelassen: document.getElementById('auslassungen').textContent,
+        zielHinweis: document.getElementById('zielHinweis').textContent,
       })`);
       pruefe(/5 von 5/.test(vorher.satz), 'das Kartenfenster zählt, was noch fehlt', vorher.satz);
       pruefe(/nicht formatieren/i.test(vorher.satz), 'und sagt ausdrücklich: nicht formatieren', vorher.satz);
+      pruefe(/nicht kopiert.*MEDIAPRO\.XML/.test(vorher.ausgelassen), 'die Begleitdatei steht als nicht mitgesichert da', vorher.ausgelassen);
+      // Im Durchlauf liegen beide Ziele im selben Arbeitsordner.
+      pruefe(/auf demselben Datenträger/.test(vorher.zielHinweis), 'zwei Ordner auf einer Platte gelten nicht als zwei Kopien', vorher.zielHinweis);
       pruefe(/2 Ziele/.test(vorher.knopf), 'der Knopf nennt die Zahl der Ziele', vorher.knopf);
       pruefe(
         vorher.ziele.some((z) => /Bandarchiv .*nicht angeschlossen/.test(z)),
@@ -779,6 +788,7 @@ app.whenReady().then(async () => {
       pruefe(auftrag.status === 'fertig', 'er meldet sich fertig', `${auftrag.status} — ${auftrag.fehlerText || ''}`);
       pruefe(auftrag.alleGeprueft === true, 'geplante Medien auf den Auftragszielen geprüft', auftrag.satz);
       pruefe(/Nicht angeschlossen: Bandarchiv.*Keine vollständige Kartenprüfung.*Original behalten/.test(auftrag.satz), 'der Satz nennt das fehlende Ziel und beschränkt die Aussage auf den Medienplan', auftrag.satz);
+      pruefe(auftrag.satzArt === 'warnung' && auftrag.hinweise.some((h) => /MEDIAPRO\.XML/.test(h)), 'mit Ausgelassenem bleibt der Auftrag gelb', auftrag.hinweise.join(' '));
       pruefe(
         auftrag.ziele.length === 2 && auftrag.ziele.every((z) => z.status === 'fertig' && z.geprueft === 5),
         'jedes angeschlossene Ziel ist einzeln nachgeprüft',

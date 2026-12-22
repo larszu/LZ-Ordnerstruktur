@@ -8,9 +8,12 @@ const vm = require('node:vm');
 const js = fs.readFileSync(require.resolve('../src/renderer/karte'), 'utf8');
 const bereit = { name: 'Arbeit', aktiv: true, angeschlossen: true, fehlend: 0, gesamt: 1 };
 const archiv = { name: 'Archiv', aktiv: true, angeschlossen: false, fehlend: null };
-const feld = () => ({ value: '', append() {}, appendChild() {}, addEventListener() {} });
+const feld = () => {
+  const kinder = [];
+  return { value: '', kinder, append() {}, appendChild(k) { kinder.push(k); }, addEventListener() {} };
+};
 
-async function kartenfenster(ziele, geplant = 1) {
+async function kartenfenster(ziele, geplant = 1, auslassungen = []) {
   const felder = new Map();
   const holen = (id) => {
     if (!felder.has(id)) felder.set(id, feld());
@@ -24,10 +27,10 @@ async function kartenfenster(ziele, geplant = 1) {
     lz: {
       aufKarteFortschritt() {},
       zieleStand: async () => ({}),
-      karteStand: async () => ({ ok: true, geplant, gefunden: geplant, ziele }),
+      karteStand: async () => ({ ok: true, geplant, gefunden: geplant, ziele, auslassungen }),
     },
   });
-  return { satz: holen('satz').textContent, art: holen('satz').className, knopf: holen('btnSichern') };
+  return { satz: holen('satz').textContent, art: holen('satz').className, knopf: holen('btnSichern'), auslassungen: holen('auslassungen') };
 }
 
 test('fehlendes aktives Archiv bleibt sichtbar, auch wenn die Vorschau auf einem Ziel passt', async () => {
@@ -58,4 +61,16 @@ test('ohne geplante Medien oder angeschlossene Ziele bleibt Sichern gesperrt', a
   const getrennt = await kartenfenster([archiv]);
   assert.match(getrennt.satz, /kein Ziel angeschlossen.*Nicht formatieren/);
   assert.equal(getrennt.knopf.disabled, true);
+});
+
+test('Ausgelassenes steht im Fenster und verhindert eine beruhigende Farbe', async () => {
+  const text = 'Nicht erfasst und nicht kopiert: 1 weiterer Eintrag (C0001M01.XML).';
+  const ui = await kartenfenster([bereit], 1, [text]);
+  assert.equal(ui.art, 'satz satz-warnung');
+  assert.deepEqual(ui.auslassungen.kinder.map((k) => k.textContent), [text]);
+  assert.equal(ui.auslassungen.hidden, false);
+  const ohne = await kartenfenster([bereit]);
+  assert.equal(ohne.auslassungen.hidden, true);
+  const nurBegleit = await kartenfenster([bereit], 0, [text]);
+  assert.equal(nurBegleit.art, 'satz satz-warnung', 'auch ohne Medien ist die Karte nicht leer');
 });

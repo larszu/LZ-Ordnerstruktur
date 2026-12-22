@@ -4,8 +4,8 @@
  * Die Ziele einer Sicherung: wohin eine Karte kopiert wird und welche Rolle
  * jedes Laufwerk hat.
  *
- * Die Regel am Drehtag heißt zwei Kopien, bevor die Karte gelöscht wird. Damit
- * das nicht von der Erinnerung abhängt, werden die Ziele einmal eingerichtet
+ * Die Regel am Drehtag heißt zwei Kopien auf getrennten Datenträgern. Damit das
+ * nicht von der Erinnerung abhängt, werden die Ziele einmal eingerichtet
  * und bei jeder Karte wieder angeboten — mit Namen, nicht als Pfad.
  *
  * Reines Modul: kein Datei- oder Kopiervorgang, nur die Liste und ihre Regeln.
@@ -16,7 +16,7 @@ const path = require('path');
 /** Rollen in der Reihenfolge, in der kopiert wird. */
 const ROLLEN = [
   { key: 'arbeit', label: 'Arbeitslaufwerk', beschreibung: 'Hier wird geschnitten — die erste Kopie.' },
-  { key: 'sicherung', label: 'Sicherung', beschreibung: 'Die zweite Kopie. Erst wenn sie steht, darf die Karte gelöscht werden.' },
+  { key: 'sicherung', label: 'Sicherung', beschreibung: 'Eine weitere Kopie auf einem eigenen Datenträger.' },
   { key: 'archiv', label: 'Archiv', beschreibung: 'Langfristige Ablage, oft erst später angeschlossen.' },
 ];
 
@@ -100,7 +100,7 @@ function entferneZiel(ziele, pfad) {
 /**
  * Ergänzt jedes Ziel um seinen Stand: angeschlossen oder nicht, freier Platz.
  * @param {Array} ziele
- * @param {(pfad: string) => {vorhanden: boolean, frei: number|null, gesamt: number|null}} stand
+ * @param {(pfad: string) => {vorhanden: boolean, datentraeger?: number|null, frei: number|null, gesamt: number|null}} stand
  */
 function mitStand(ziele, stand) {
   return normalisiereZiele(ziele).map((z) => {
@@ -109,6 +109,7 @@ function mitStand(ziele, stand) {
       ...z,
       rolleLabel: rolleLabel(z.rolle),
       angeschlossen: Boolean(s.vorhanden),
+      datentraeger: s.datentraeger ?? null,
       frei: s.frei,
       gesamt: s.gesamt,
     };
@@ -121,11 +122,38 @@ function einsatzbereit(zieleMitStand) {
 }
 
 /**
+ * Zwei Ordner auf derselben Platte sind keine zwei Sicherungen, und ein Ziel
+ * auf der Karte selbst ist gar keine. Erkannt wird das an der Kennung des
+ * Dateisystems; zwei Partitionen einer Platte fallen dabei nicht auf.
+ * @param {Array} bereit einsatzbereite Ziele
+ * @param {number|null} [quelle] Kennung der Karte, wenn eine gemeint ist
+ * @returns {string[]} Hinweise, leer wenn alles getrennt liegt
+ */
+function gemeinsameDatentraeger(bereit, quelle = null) {
+  const gruppen = new Map();
+  for (const z of bereit || []) {
+    if (z.datentraeger === null || z.datentraeger === undefined) continue;
+    gruppen.set(z.datentraeger, [...(gruppen.get(z.datentraeger) || []), z.name]);
+  }
+  const out = [];
+  for (const [kennung, namen] of gruppen) {
+    if (quelle !== null && kennung === quelle) {
+      out.push(`${namen.join(' und ')} ${namen.length > 1 ? 'liegen' : 'liegt'} auf demselben Datenträger wie die Quelle — das ist keine Sicherung.`);
+    } else if (namen.length > 1) {
+      out.push(`${namen.join(' und ')} liegen auf demselben Datenträger — das zählt als eine Kopie.`);
+    }
+  }
+  return out;
+}
+
+/**
  * Sagt im Klartext, ob die Zwei-Kopien-Regel erfüllbar ist. Kein Verbot — wer
  * nur ein Ziel hat, darf kopieren, muss es aber gelesen haben.
+ * @param {Array} zieleMitStand
+ * @param {number|null} [quelle] Kennung der Karte, siehe {@link gemeinsameDatentraeger}
  * @returns {{bereit: Array, fehlen: Array, hinweis: string}}
  */
-function pruefeAufstellung(zieleMitStand) {
+function pruefeAufstellung(zieleMitStand, quelle = null) {
   const alle = zieleMitStand || [];
   const bereit = einsatzbereit(alle);
   const fehlen = alle.filter((z) => z.aktiv && !z.angeschlossen);
@@ -141,6 +169,7 @@ function pruefeAufstellung(zieleMitStand) {
   } else {
     hinweis = `${bereit.length} Ziele bereit: ${bereit.map((z) => z.name).join(', ')}.`;
   }
+  hinweis = [hinweis, ...gemeinsameDatentraeger(bereit, quelle)].join(' ');
   return { bereit, fehlen, hinweis };
 }
 
@@ -171,6 +200,7 @@ module.exports = {
   entferneZiel,
   mitStand,
   einsatzbereit,
+  gemeinsameDatentraeger,
   pruefeAufstellung,
   lesbareGroesse,
 };

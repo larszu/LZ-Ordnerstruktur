@@ -188,3 +188,17 @@ test('ein geprüftes Ziel meldet die Kopie als fertig, nicht als Kartenfreigabe'
   assert.match(auftrag.satz, /Nicht angeschlossen: Archiv.*Original behalten/);
   assert.equal('formatieren' in auftrag, false);
 });
+
+test('Ausgelassenes macht den Auftrag gelb und steht dabei', async () => {
+  const arbeite = async () => ({ erledigt: 1, geprueft: 1, fehlend: 0, fehler: [] });
+  const w = new Warteschlange({ arbeite });
+  w.stelleEin({ quelle: '/a', ziele: ZIELE, plan: planMit(1), hinweise: ['Nicht lesbar: 1 Ordner (101MEDIA).'] });
+  w.stelleEin({ quelle: '/b', ziele: ZIELE, plan: planMit(1) });
+  await ruhe(w);
+  const [mit, ohne] = w.stand().alle;
+  assert.equal(mit.alleGeprueft, true, 'die geplanten Medien sind trotzdem geprüft');
+  assert.equal(mit.satzArt, 'warnung');
+  assert.deepEqual(mit.hinweise, ['Nicht lesbar: 1 Ordner (101MEDIA).']);
+  assert.equal(ohne.satzArt, 'erfolg');
+  assert.deepEqual(ohne.hinweise, []);
+});

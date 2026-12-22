@@ -1488,6 +1488,17 @@ function zeigeAuftraege() {
     satz.textContent = a.satz;
     box.appendChild(satz);
 
+    if ((a.hinweise || []).length > 0) {
+      const auslassungen = document.createElement('ul');
+      auslassungen.className = 'auslassungen';
+      for (const hinweis of a.hinweise) {
+        const li = document.createElement('li');
+        li.textContent = hinweis;
+        auslassungen.appendChild(li);
+      }
+      box.appendChild(auslassungen);
+    }
+
     if (a.text) {
       const text = document.createElement('p');
       text.className = 'hinweis';

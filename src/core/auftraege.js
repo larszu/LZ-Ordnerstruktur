@@ -5,8 +5,9 @@
  *
  * Niemand will neben einem Fortschrittsbalken sitzen. Deshalb ist das Kopieren
  * hier ein Auftrag mit eigenem Leben: Er wandert in eine Warteschlange, läuft
- * weiter, wenn das Fenster zu ist, kopiert die geplanten Medien auf die Ziele des Auftrags und meldet
- * sich erst fertig, wenn jedes dieser Ziele nachgeprüft ist.
+ * weiter, wenn das Fenster zu ist, kopiert die geplanten Medien auf die Ziele
+ * des Auftrags und meldet sich erst fertig, wenn jedes dieser Ziele nachgeprüft
+ * ist. Eine Formatierfreigabe ist das nie: der Auftrag kennt nur den Medienplan.
  *
  * Reines Modul: Das eigentliche Kopieren wird als Funktion hereingegeben
  * (`arbeite`). So lässt sich die Warteschlange ohne Karte und ohne Platte
@@ -84,7 +85,8 @@ function satzFuer(auftrag) {
     const ausgelassen = (auftrag.nichtAngeschlosseneZiele || []).join(' und ');
     return {
       text: `${name}: ${gesamt} von ${gesamt} geplanten Medien auf ${zielNamen} geprüft.${ausgelassen ? ` Nicht angeschlossen: ${ausgelassen}.` : ''} Keine vollständige Kartenprüfung. Original behalten.`,
-      art: 'erfolg',
+      // Grün nur, wenn nichts offen ist: kein fehlendes Ziel, nichts ausgelassen.
+      art: ausgelassen || (auftrag.hinweise || []).length ? 'warnung' : 'erfolg',
     };
   }
   if (auftrag.status === STATUS.LAEUFT) {
@@ -142,7 +144,7 @@ class Warteschlange {
   }
 
   /** Stellt einen Auftrag ein und startet die Abarbeitung, falls sie ruht. */
-  stelleEin({ quelle, quelleName, ziele = [], nichtAngeschlosseneZiele = [], plan = [], methode = 'zeitgroesse', metadatenWunsch = {}, schema = '', notiz = '' } = {}) {
+  stelleEin({ quelle, quelleName, ziele = [], nichtAngeschlosseneZiele = [], hinweise = [], plan = [], methode = 'zeitgroesse', metadatenWunsch = {}, schema = '', notiz = '' } = {}) {
     const auftrag = {
       id: neueId(),
       quelle,
@@ -155,6 +157,8 @@ class Warteschlange {
       gesamt: plan.length,
       ziele: ziele.map(zielSatz),
       nichtAngeschlosseneZiele: [...nichtAngeschlosseneZiele],
+      // Was der Plan nicht abdeckt: Begleitdateien, Lesefehler, gleiche Platte.
+      hinweise: [...hinweise],
       status: STATUS.WARTET,
       fehlerText: '',
       abbruch: false,
@@ -212,6 +216,7 @@ class Warteschlange {
       alleGeprueft: alleGeprueft(auftrag),
       satz: satz.text,
       satzArt: satz.art,
+      hinweise: [...(auftrag.hinweise || [])],
       kurz: kurzfassung(auftrag),
       ziele: auftrag.ziele.map((z) => ({ ...z, rolleLabel: rolleLabel(z.rolle) })),
     };

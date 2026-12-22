@@ -33,7 +33,7 @@ function solaConfig() {
 
 const ktx = { solaKey: 'teens', bereich: 'foto', person: 'Lars' };
 
-test('sindGleich: Größe entscheidet zuerst, Inhalt am strengsten', (t) => {
+test('sindGleich: Größe entscheidet zuerst, Inhalt am strengsten', async (t) => {
   const dir = tempOrdner(t, 'gleich-');
   const a = schreibe(dir, 'a.bin', 'HALLO'); // 5 Bytes
   const b = schreibe(dir, 'b.bin', 'HALLO'); // gleich
@@ -43,14 +43,14 @@ test('sindGleich: Größe entscheidet zuerst, Inhalt am strengsten', (t) => {
   const jetzt = new Date();
   for (const p of [a, b, c]) fs.utimesSync(p, jetzt, jetzt);
 
-  assert.equal(sindGleich(a, b, 'groesse'), true);
-  assert.equal(sindGleich(a, b, 'zeitgroesse'), true);
-  assert.equal(sindGleich(a, b, 'inhalt'), true);
+  assert.equal(await sindGleich(a, b, 'groesse'), true);
+  assert.equal(await sindGleich(a, b, 'zeitgroesse'), true);
+  assert.equal(await sindGleich(a, b, 'inhalt'), true);
 
-  assert.equal(sindGleich(a, d, 'groesse'), false, 'andere Größe ist nie gleich');
+  assert.equal(await sindGleich(a, d, 'groesse'), false, 'andere Größe ist nie gleich');
 
-  assert.equal(sindGleich(a, c, 'groesse'), true, 'nur Größe: gleich');
-  assert.equal(sindGleich(a, c, 'inhalt'), false, 'Inhalt: verschieden');
+  assert.equal(await sindGleich(a, c, 'groesse'), true, 'nur Größe: gleich');
+  assert.equal(await sindGleich(a, c, 'inhalt'), false, 'Inhalt: verschieden');
 });
 
 test('vergleicheImport kategorisiert neu / vorhanden / abweichend', async (t) => {

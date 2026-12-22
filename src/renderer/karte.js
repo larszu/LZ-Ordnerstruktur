@@ -1,9 +1,9 @@
 'use strict';
 
 /* global lz */
-// Das Fenster, das beim Einstecken einer Karte aufgeht. Es beantwortet genau
-// eine Vorschau der geplanten Medien auf den Sicherungszielen und startet bei
-// Bedarf einen Kopierauftrag.
+// Das Fenster, das beim Einstecken einer Karte aufgeht. Es zeigt eine Vorschau
+// der geplanten Medien auf den Sicherungszielen, nennt alles, was nicht
+// mitkommt, und startet bei Bedarf einen Kopierauftrag.
 
 const $ = (id) => document.getElementById(id);
 const pfad = new URLSearchParams(location.search).get('pfad') || '';
@@ -66,6 +66,18 @@ function setzeSatz(text, art) {
   el.className = `satz satz-${art}`;
 }
 
+/** Was auf der Karte liegt, aber nicht im Plan steht. */
+function zeigeAuslassungen(liste) {
+  const ziel = $('auslassungen');
+  ziel.textContent = '';
+  ziel.hidden = liste.length === 0;
+  for (const text of liste) {
+    const li = document.createElement('li');
+    li.textContent = text;
+    ziel.appendChild(li);
+  }
+}
+
 async function pruefen() {
   if (zustand.laeuft) return;
   zustand.laeuft = true;
@@ -97,6 +109,8 @@ async function pruefen() {
 
   zeigeZiele(antwort.ziele);
   $('zielHinweis').textContent = antwort.hinweis;
+  const ausgelassen = antwort.auslassungen || [];
+  zeigeAuslassungen(ausgelassen);
 
   const bereit = antwort.ziele.filter((z) => z.aktiv && z.angeschlossen);
   const getrennt = antwort.ziele.filter((z) => z.aktiv && !z.angeschlossen);
@@ -108,7 +122,7 @@ async function pruefen() {
   const fehlendGesamt = Math.max(0, ...offen.map((z) => z.fehlend || 0));
 
   if (antwort.geplant === 0) {
-    setzeSatz('Keine erkannten Fotos oder Videos zum Kopieren eingeplant. Original behalten.', 'info');
+    setzeSatz('Keine erkannten Fotos oder Videos zum Kopieren eingeplant. Original behalten.', ausgelassen.length ? 'warnung' : 'info');
     $('btnSichern').disabled = true;
     return;
   }
@@ -120,14 +134,14 @@ async function pruefen() {
   if (offen.length === 0) {
     setzeSatz(
       `Vorschau: ${zahl(antwort.geplant)} geplante Medien stimmen auf ${bereit.map((z) => z.name).join(' und ')} nach Datum und Größe überein.${fehlendeZiele} Keine vollständige Kartenprüfung. Nicht formatieren.`,
-      getrennt.length ? 'warnung' : 'info',
+      getrennt.length || ausgelassen.length ? 'warnung' : 'info',
     );
     $('btnSichern').disabled = false;
     $('btnSichern').textContent = 'Trotzdem erneut sichern';
     return;
   }
   setzeSatz(
-    `${zahl(fehlendGesamt)} von ${zahl(antwort.geplant)} geplante Medien fehlen laut Vorschau auf ${offen.map((z) => z.name).join(' und ')}.${fehlendeZiele} Nicht formatieren.`,
+    `${zahl(fehlendGesamt)} von ${zahl(antwort.geplant)} geplanten Medien fehlen laut Vorschau auf ${offen.map((z) => z.name).join(' und ')}.${fehlendeZiele} Nicht formatieren.`,
     'warnung',
   );
   $('btnSichern').disabled = false;
