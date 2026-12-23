@@ -19,14 +19,24 @@ function hashDatei(pfad) {
   });
 }
 
+/** Prüfsummen für einen Lauf merken: Bei Serienbildern trifft jede Datei auf viele Kandidaten. */
+function hashMerker() {
+  const bekannt = new Map();
+  return (pfad) => {
+    if (!bekannt.has(pfad)) bekannt.set(pfad, hashDatei(pfad));
+    return bekannt.get(pfad);
+  };
+}
+
 /**
  * Sind Quell- und Zieldatei „gleich"? Nach FreeFileSync-Art:
  *  - immer verschieden, wenn die Größe abweicht;
  *  - `groesse`: gleiche Größe genügt;
  *  - `zeitgroesse`: zusätzlich Änderungszeit auf 2 s genau (FAT/DST-Toleranz);
  *  - `inhalt`: zusätzlich gleiche Prüfsumme.
+ * @param {(pfad: string) => Promise<string|null>} [hash] z. B. aus {@link hashMerker}
  */
-async function sindGleich(quelle, ziel, methode = 'zeitgroesse') {
+async function sindGleich(quelle, ziel, methode = 'zeitgroesse', hash = hashDatei) {
   let sq;
   let sz;
   try {
@@ -38,8 +48,8 @@ async function sindGleich(quelle, ziel, methode = 'zeitgroesse') {
   if (sq.size !== sz.size) return false;
   if (methode === 'groesse') return true;
   if (methode === 'inhalt') {
-    const hq = await hashDatei(quelle);
-    const hz = await hashDatei(ziel);
+    const hq = await hash(quelle);
+    const hz = await hash(ziel);
     return Boolean(hq) && hq === hz;
   }
   // zeitgroesse (Standard)
@@ -64,4 +74,4 @@ async function verschiebe(von, ziel) {
   });
 }
 
-module.exports = { sindGleich, verschiebe };
+module.exports = { sindGleich, hashMerker, verschiebe };
