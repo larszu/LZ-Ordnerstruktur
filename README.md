@@ -121,8 +121,8 @@ suchen …*) geht es in drei Schritten, jeder braucht einen eigenen Klick:
    und SHA-256 mit den Angaben von GitHub. Passt etwas nicht oder reißt der
    Download ab, wird die Datei verworfen.
 3. **App beenden und Paket zeigen** prüft das Paket noch einmal, zeigt es im
-   Finder bzw. Explorer und beendet die App. Installieren musst du selbst, weil
-   die Pakete kein Entwicklerzertifikat tragen. Solange kopiert, sortiert oder
+   Finder bzw. Explorer und beendet die App. Die Installation erfolgt bewusst
+   manuell. Solange kopiert, sortiert oder
    angelegt wird, beendet sich die App nicht.
 
 Einstellungen und Vorlagen liegen getrennt vom Programm und bleiben erhalten.
@@ -136,62 +136,21 @@ ersetzt sie nicht: Das Manifest mit eigenem Schlüssel steht noch aus
 
 ### Hinweis zur ersten Ausführung
 
-Die Pakete tragen **kein Entwicklerzertifikat** — dafür bräuchte es ein
-kostenpflichtiges Apple-Developer- bzw. Code-Signing-Zertifikat.
+Neue macOS-Releases müssen mit Developer ID signiert und von Apple notarisiert
+sein. Erst nach bestandener Prüfung werden beide Mac-Pakete veröffentlicht.
+Ältere Releases können noch unsigniert sein. Windows-Releases bleiben bis zur
+Aktivierung von Azure Artifact Signing unsigniert:
 
-* **macOS:** Beim ersten Start meldet Gatekeeper, die App stamme von einem
-  unbekannten Entwickler. Rechtsklick auf die App → *Öffnen* → *Öffnen*.
-  Danach startet sie wie jede andere.
 * **Windows:** SmartScreen zeigt *„Der Computer wurde geschützt"* →
   *Weitere Informationen* → *Trotzdem ausführen*.
 
-#### macOS: was beim ersten Start passiert
+#### macOS: selbst gebaute Pakete
 
-Ohne ein Apple-Developer-Zertifikat (99 $/Jahr) lässt sich eine App **nicht
-notarisieren**. Apples eigenes Prüfwerkzeug sagt das deutlich:
-
-```
-$ syspolicy_check distribution "LZ Ordnerstruktur.app"
-Adhoc Signed App        Severity: Warning
-Notary Ticket Missing   Severity: Fatal
-```
-
-Heruntergeladene Pakete bleiben deshalb bei Gatekeeper hängen. Was sich
-verbessern ließ, ist die **Art** der Sperre:
-
-Ohne Zertifikat überspringt electron-builder das Signieren vollständig. Übrig
-bleibt dann nur die `linker-signed`-Signatur der Electron-Binärdatei — sie
-deckt weder die `Info.plist` noch die Ressourcen ab, und `codesign --verify`
-meldet *"code has no resources but signature indicates they must be present"*.
-Auf Apple Silicon führt genau diese **kaputte** Signatur zur Meldung
-"… ist beschädigt und kann nicht geöffnet werden".
-
-`scripts/after-pack.js` signiert das fertige Bundle deshalb **ad hoc**
-(`codesign --sign -`). Danach ist die Signatur gültig und versiegelt:
-
-```
-Identifier=de.zumpe.lz-ordnerstruktur     (vorher: Electron)
-Info.plist entries=32                     (vorher: not bound)
-Sealed Resources version=2 rules=13       (vorher: none)
-valid on disk · satisfies its Designated Requirement
-```
-
-Die App gilt damit als "von einem nicht verifizierten Entwickler" — nicht mehr
-als beschädigt. **Beim ersten Start:**
-
-1. Rechtsklick auf die App → *Öffnen* → im Dialog noch einmal *Öffnen*.
-2. Geht das nicht (macOS 15 und neuer), einmal starten, dann
-   *Systemeinstellungen → Datenschutz & Sicherheit* öffnen; dort steht die App
-   mit dem Knopf **Trotzdem öffnen**.
-3. Bleibt es bei "beschädigt" — etwa bei einem älteren Release —, die
-   Quarantäne-Markierung von Hand entfernen:
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/LZ Ordnerstruktur.app"
-```
-
-Ist ein echtes Zertifikat hinterlegt (`CSC_LINK`/`CSC_NAME`), hält sich der
-Ad-hoc-Haken heraus und es wird regulär signiert.
+Ohne hinterlegtes Zertifikat (`CSC_LINK`/`CSC_NAME`) überspringt electron-builder
+das Signieren, und Apple Silicon meldet "… ist beschädigt und kann nicht geöffnet
+werden". `scripts/after-pack.js` signiert das Bundle dann **ad hoc**
+(`codesign --sign -`). Solche lokalen Pakete sind nicht für die öffentliche Verteilung gedacht.
+Mit Zertifikat hält sich der Haken heraus und es wird regulär signiert.
 
 
 ## Ordnerstruktur anlegen
@@ -784,7 +743,7 @@ src/main/       Electron-Hauptprozess: Fenster, Menü, Dialoge, IPC
 src/renderer/   Oberfläche (HTML/CSS/JS, ohne Node-Zugriff)
 scripts/smoke.js    Headless-Durchlauf, erzeugt zugleich die Screenshots
 scripts/logo.js     erzeugt Signet und Tray-Symbole aus der Logo-Geometrie (App-Icon: larszu/lz-icons)
-scripts/after-pack.js   prüft ExifTool im Paket und signiert die macOS-App ad hoc
+scripts/after-pack.js   prüft ExifTool im Paket und signiert die macOS-App ohne Zertifikat ad hoc
 resources/presets/  Die mitgelieferten Lightroom-Vorlagen
 resources/EXIFTOOL-LIZENZ.txt   Lizenzhinweis für das mitgelieferte ExifTool
 ```

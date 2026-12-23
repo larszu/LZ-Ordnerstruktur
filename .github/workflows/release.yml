@@ -179,7 +179,12 @@ jobs:
                 echo "::notice::macOS: Notarisierung mit notarytool"
               fi
             else
-              echo "::notice::macOS: keine Zertifikate - ad hoc signiert"
+              echo "::error::macOS Developer ID fehlt – kein öffentliches unsigniertes Mac-Release."
+              exit 1
+            fi
+            if ! [ -n "$APPLE_API_KEY_P8_BASE64" ] || ! [ -n "$APPLE_API_KEY_ID" ] || ! [ -n "$APPLE_API_ISSUER" ]; then
+              echo "::error::macOS Notarisierungsdaten fehlen."
+              exit 1
             fi
           elif [ "$RUNNER_OS" = Windows ]; then
             if [ -n "$AZURE_CLIENT_SECRET" ] && [ -n "$AZURE_SIGNING_PROFILE" ] && [ -n "$AZURE_SIGNING_PUBLISHER" ]; then
@@ -196,7 +201,7 @@ jobs:
         run: |
           set -o pipefail
           for versuch in 1 2 3; do
-            if npx electron-builder --${{ matrix.plattform }} --publish never; then
+            if npx electron-builder --config electron-builder.cjs --${{ matrix.plattform }} --publish never; then
               exit 0
             fi
             if [ "$versuch" -eq 3 ]; then
@@ -219,6 +224,27 @@ jobs:
       # `--clobber` ersetzt eine gleichnamige Datei, die von einem
       # abgebrochenen früheren Lauf am Release hängt. Ohne die Option bräche
       # jeder Wiederholungslauf mit „asset already exists“ ab.
+      - name: macOS Signatur und Notarisierung prüfen
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            dmg="dist/LZ-Ordnerstruktur-$VERSION-$arch.dmg"
+            test -f "$dmg"
+            mount=$(mktemp -d)
+            hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
+            trap 'hdiutil detach "$mount" || true; rmdir "$mount" || true' EXIT
+            app="$mount/LZ Ordnerstruktur.app"
+            test -d "$app"
+            codesign --verify --deep --strict "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+            hdiutil detach "$mount"
+            rmdir "$mount"
+            trap - EXIT
+          done
+
       - name: Pakete an den Release hängen
         shell: bash
         env:
