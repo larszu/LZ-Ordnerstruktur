@@ -2,6 +2,8 @@
 
 # LZ Ordnerstruktur
 
+[Produktseite](https://ordnerstruktur.zumpelars.de/) · [Downloads](https://ordnerstruktur.zumpelars.de/#download) · Kostenlos.
+
 Ein Werkzeug für Ordner und Dateien — **auf macOS und auf Windows**, ganz ohne
 Internet (nur die abschaltbare Suche nach neuen Versionen fragt bei GitHub
 nach). Es
